@@ -1351,7 +1351,8 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
 
 
 /* Abastecimento novo: botão único para informar tanque cheio */
-.app-shell .fenix-new-fueling-panel .fenix-tank-full-toggle{
+.app-shell .fenix-new-fueling-panel .fenix-tank-full-toggle,
+.app-shell .fenix-admin-fueling-modal .fenix-tank-full-toggle{
   display:flex!important;flex-direction:row!important;
   align-items:center;gap:12px;flex-wrap:wrap;
   padding:15px 17px;border-radius:12px;
@@ -1398,7 +1399,8 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
   outline:3px solid rgba(255,96,0,.40)!important;outline-offset:3px!important;
 }
 @media(max-width:540px){
-  .app-shell .fenix-new-fueling-panel .fenix-tank-full-toggle{padding:14px;gap:10px;}
+  .app-shell .fenix-new-fueling-panel .fenix-tank-full-toggle,
+.app-shell .fenix-admin-fueling-modal .fenix-tank-full-toggle{padding:14px;gap:10px;}
   .fenix-tank-full-copy{flex-basis:calc(100% - 70px);}
   .fenix-tank-full-state{order:3;margin-left:auto;}
 }
