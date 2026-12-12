@@ -1253,21 +1253,32 @@ function App(){
     </section>
 
 
-    <section className="panel fenix-fuelings-pricing" aria-label="Análise de preços por tipo de combustível">
-      <div className="panel-heading fenix-fuelings-section-heading fenix-fuelings-price-heading">
-        <div><p className="eyebrow">PREÇOS E ECONOMIA</p><h2>Análise do preço do combustível</h2>
+    <details className="panel fenix-fuelings-pricing fenix-fuelings-pricing-collapsible"
+      aria-label="Análise de preços por tipo de combustível">
+      <summary className="fenix-fuelings-price-disclosure">
+        <span className="fenix-fuelings-price-disclosure-title">
+          <span className="eyebrow">PREÇOS E ECONOMIA</span>
+          <strong>Análise do preço do combustível</strong>
+          <small>Abra quando quiser consultar preço médio, menor e maior preço e comparar postos.</small>
+        </span>
+        <span className="fenix-fuelings-price-disclosure-action" aria-hidden="true">
+          <Fuel size={17}/><span className="fenix-fuelings-price-open-text">Abrir análise</span>
+          <span className="fenix-fuelings-price-close-text">Fechar análise</span>
+        </span>
+      </summary>
+      <div className="fenix-fuelings-price-body">
+        <div className="fenix-fuelings-price-intro">
           <p>Compare preços de <b>um combustível de cada vez</b>, respeitando o veículo e o período selecionados.</p>
-        </div>
-        {historyFuelFilter==='Todos'&&<label className="fenix-pricing-fuel-picker">
+          {historyFuelFilter==='Todos'&&<label className="fenix-pricing-fuel-picker">
           Combustível para comparar
           <select value={selectedPriceFuel} onChange={e=>setPriceAnalysisFuel(e.target.value)}>
             {historyFuelTypes.map(type=><option key={type} value={type}>{type}</option>)}
           </select>
         </label>}
-        {historyFuelFilter!=='Todos'&&<span className="fenix-pricing-fuel-selected">
-          <Fuel size={15}/> {historyFuelFilter}
-        </span>}
-      </div>
+          {historyFuelFilter!=='Todos'&&<span className="fenix-pricing-fuel-selected">
+            <Fuel size={15}/> {historyFuelFilter}
+          </span>}
+        </div>
       <div className="fenix-fuelings-price-grid">
         <article className="fenix-fuelings-price-card is-average">
           <div className="fenix-fuelings-price-title"><span>Preço médio ponderado</span><Fuel size={20}/></div>
@@ -1365,7 +1376,8 @@ function App(){
           </div>}
         </div>
       </details>
-    </section>
+      </div>
+    </details>
 
     <section className="panel fenix-fuelings-consumption" aria-label="Médias de consumo por veículo">
       <div className="panel-heading fenix-fuelings-section-heading">
