@@ -497,7 +497,6 @@ function App(){
  {page==='Painel'&&<section className="content fenix-dashboard">
   <div className="fenix-dashboard-intro">
     <div><p className="fenix-overline">GESTÃO DA FROTA</p><h1>Painel de Controle</h1><p>Acompanhe os veículos, abastecimentos e despesas da Fênix.</p></div>
-    <button className="primary fenix-add-button" onClick={openNew}><Plus size={18}/> Cadastrar veículo</button>
   </div>
   <div className="fenix-kpi-grid">
     <article className="fenix-kpi fenix-kpi-charcoal"><div className="fenix-kpi-head"><Truck size={28}/><span>Veículos</span></div><strong>{vehicles.length}</strong><small>Cadastrados</small></article>
