@@ -1302,7 +1302,7 @@ function App(){
   </article>
  </section>}
  {page==='Veículos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CADASTRO DA FROTA</p><h1>Veículos</h1><p className="muted">Cadastre e consulte a frota. O KM atual é preenchido automaticamente pelo último abastecimento.</p></div>{isFuelingAdmin&&<button className="primary" onClick={openNew}><Plus size={17}/> Novo veículo</button>}</div><div className="panel"><div className="filters"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por placa, modelo ou tipo…"/></div><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>Todos</option><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select><span className="result-count">{filtered.length} veículo(s)</span></div><VehicleTable vehicles={filtered} currentKmByVehicle={currentKmByVehicle} onEdit={isFuelingAdmin?openEdit:null} onDelete={isFuelingAdmin?deleteVehicle:null}/>{filtered.length===0&&<div className="empty">Nenhum veículo corresponde à busca.</div>}</div></section>}
- {page==='Equipe'&&<TeamPanel client={supabase} admin={isFuelingAdmin} manager={isManager} notify={notify}/>} 
+ {page==='Equipe'&&<TeamPanel client={supabase} admin={isFuelingAdmin} manager={isManager} vehicles={vehicles} notify={notify}/>} 
  {page==='Abastecimentos'&&<section className="content">
    <div className="page-heading fenix-fuelings-heading">
      <div><p className="eyebrow">CONTROLE DE COMBUSTÍVEL</p><h1>Abastecimentos</h1>
@@ -2032,23 +2032,34 @@ function BrandHero(){
 }
 function Stat({icon:Icon,label,value,note}){return <div className="stat-card"><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{value}</strong><small>{note}</small></div>}
 
-function TeamPanel({client,admin,manager,notify}){
+function TeamPanel({client,admin,manager,vehicles,notify}){
  const canViewTeam=admin||manager;
- const empty=()=>({full_name:'',email:'',password:'',phone:'',job_title:'',role:'driver',active:true,permissions:{receive_fuel_alerts:true,edit_fueling_once:false,request_maintenance:false,view_reports:false,view_maintenance:false}});
+ const empty=()=>({full_name:'',email:'',password:'',phone:'',job_title:'',role:'driver',active:true,vehicle_ids:[],permissions:{receive_fuel_alerts:true,edit_fueling_once:false,request_maintenance:false,view_reports:false,view_maintenance:false}});
  const flags={receive_fuel_alerts:'Receber alertas (configuração para a próxima etapa)',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
  const [people,setPeople]=useState([]),[teamEvents,setTeamEvents]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
  const [peopleOpen,setPeopleOpen]=useState(false),[peoplePage,setPeoplePage]=useState(1);
  const [resetTarget,setResetTarget]=useState(null),[resetPassword,setResetPassword]=useState(''),[resetError,setResetError]=useState(''),[resetBusy,setResetBusy]=useState(false);
  const [teamEmails,setTeamEmails]=useState({}),[emailsError,setEmailsError]=useState('');
+ const [teamVehicleIds,setTeamVehicleIds]=useState({}),[vehicleLinksLoaded,setVehicleLinksLoaded]=useState(false),[vehicleLinksError,setVehicleLinksError]=useState('');
  const [historyOpen,setHistoryOpen]=useState(false),[historyPage,setHistoryPage]=useState(1),[historyCount,setHistoryCount]=useState(0),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[historyRevision,setHistoryRevision]=useState(0);
  const staffPages=Math.max(1,Math.ceil(people.length/20));
  const staffOnPage=people.slice((peoplePage-1)*20,peoplePage*20);
  async function reload(){
   if(!client||!canViewTeam)return;
-  const {data,error}=await client.from('profiles')
-    .select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false});
+  const [{data,error},linksResult]=await Promise.all([
+    client.from('profiles').select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false}),
+    admin?client.from('fenix_driver_vehicles').select('driver_id,vehicle_id'):Promise.resolve({data:[],error:null})
+  ]);
   if(error)notify('Falha ao carregar a equipe: '+error.message);
   else setPeople(data||[]);
+  if(linksResult.error){
+    setVehicleLinksLoaded(false);
+    setVehicleLinksError('Não foi possível consultar as vinculações: '+linksResult.error.message);
+  }else{
+    const mapping={};
+    for(const row of linksResult.data||[])(mapping[row.driver_id]??=[]).push(row.vehicle_id);
+    setTeamVehicleIds(mapping);setVehicleLinksLoaded(true);setVehicleLinksError('');
+  }
  }
  useEffect(()=>{reload()},[canViewTeam]);
  useEffect(()=>{if(peoplePage>staffPages)setPeoplePage(staffPages)},[peoplePage,staffPages]);
@@ -2114,9 +2125,15 @@ function TeamPanel({client,admin,manager,notify}){
    finally{setResetBusy(false)}
  }
  function openNew(){setEditId(null);setForm(empty());setTeamError('');setOpened(true)}
- function openEdit(p){setEditId(p.id);setForm({...empty(),...p,permissions:{...empty().permissions,...p.permissions}});setTeamError('');setOpened(true)}
+ function openEdit(p){
+   if(admin&&!vehicleLinksLoaded){notify('A lista de veículos autorizados ainda não foi carregada. Atualize a página antes de editar.');return;}
+   setEditId(p.id);
+   setForm({...empty(),...p,vehicle_ids:teamVehicleIds[p.id]||[],permissions:{...empty().permissions,...p.permissions}});
+   setTeamError('');setOpened(true)
+ }
  async function save(e){
   e.preventDefault();
+  if(admin&&!vehicleLinksLoaded){setTeamError('Não foi possível carregar as vinculações. Atualize a página e tente novamente.');return;}
   setBusy(true);setTeamError('');
   const sessionError='Sua sessão de administrador não é mais válida. Saia da conta, entre novamente e repita o cadastro. Os dados preenchidos permanecerão neste formulário até você sair.';
   try{
@@ -2161,8 +2178,8 @@ function TeamPanel({client,admin,manager,notify}){
   finally{setBusy(false)}
  }
  return <section className="content">
- <div className="page-heading"><div><p className="eyebrow">CONTROLE DE ACESSO</p><h1>Equipe</h1><p className="muted">Contas e permissões por colaborador, sem veículo fixo.</p></div>{admin&&<button type="button" className="primary" onClick={openNew}><Plus size={17}/> Novo colaborador</button>}</div>
- {canViewTeam?<div className="panel" style={{padding:20}}><p><b>{people.filter(p=>p.active).length}</b> ativos · <b>{people.filter(p=>p.role==='driver').length}</b> motoristas · <b>{people.filter(p=>p.role==='manager').length}</b> gestores</p>
+ <div className="page-heading"><div><p className="eyebrow">CONTROLE DE ACESSO</p><h1>Equipe</h1><p className="muted">Contas, permissões e caminhões autorizados por motorista.</p></div>{admin&&<button type="button" className="primary" onClick={openNew}><Plus size={17}/> Novo colaborador</button>}</div>
+ {canViewTeam?<div className="panel" style={{padding:20}}>{admin&&vehicleLinksError&&<p role="alert" style={{color:'var(--fx-orange)'}}>{vehicleLinksError}</p>}<p><b>{people.filter(p=>p.active).length}</b> ativos · <b>{people.filter(p=>p.role==='driver').length}</b> motoristas · <b>{people.filter(p=>p.role==='manager').length}</b> gestores</p>
 
  <div className="fenix-team-list">
    <div className="fenix-team-list-heading">
@@ -2245,7 +2262,18 @@ function TeamPanel({client,admin,manager,notify}){
  {!editId&&<><label>E-mail de acesso<input type="email" required value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))}/></label><label>Senha temporária (mínimo 6 caracteres)<input type="password" required minLength={6} autoComplete="new-password" value={form.password} onChange={e=>setForm(f=>({...f,password:e.target.value}))}/></label></>}
  <label>Telefone<input value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))}/></label>
  <label>Cargo<input maxLength={80} value={form.job_title} onChange={e=>setForm(f=>({...f,job_title:e.target.value}))}/></label>
- <label>Hierarquia<select value={form.role} onChange={e=>setForm(f=>({...f,role:e.target.value}))}><option value="driver">Motorista</option><option value="manager">Gestor de Pátio</option></select></label>
+ <label>Hierarquia<select value={form.role} onChange={e=>setForm(f=>({...f,role:e.target.value,vehicle_ids:e.target.value==='driver'?f.vehicle_ids:[]}))}><option value="driver">Motorista</option><option value="manager">Gestor de Pátio</option></select></label>
+ {form.role==='driver'&&<fieldset className="full fenix-team-vehicle-access">
+  <legend><Truck size={15}/> Caminhões autorizados</legend>
+  <p className="muted">Selecione os caminhões que este motorista poderá escolher ao registrar abastecimentos. Os veículos não selecionados não aparecerão no cadastro.</p>
+  {vehicles.length===0?<p className="muted">Nenhum caminhão cadastrado na frota.</p>:
+   <div className="fenix-team-vehicle-grid">{vehicles.map(vehicle=><label key={vehicle.id} className={form.vehicle_ids.includes(vehicle.id)?'is-selected':''}>
+    <input type="checkbox" checked={form.vehicle_ids.includes(vehicle.id)}
+     onChange={e=>setForm(f=>({...f,vehicle_ids:e.target.checked?[...f.vehicle_ids,vehicle.id]:f.vehicle_ids.filter(id=>id!==vehicle.id)}))}/>
+    <span><b>{vehicle.plate}</b><small>{vehicle.model}</small></span>
+   </label>)}</div>}
+  <small>{form.vehicle_ids.length} caminhão(ões) autorizado(s). Sem seleção, o motorista não poderá cadastrar abastecimentos até receber uma vinculação.</small>
+ </fieldset>
  {editId&&<label><input type="checkbox" checked={!!form.active} onChange={e=>setForm(f=>({...f,active:e.target.checked}))}/> Conta ativa</label>}
  <fieldset style={{border:'1px solid #8886',borderRadius:10,padding:12}}><legend>Permissões individuais</legend>{Object.entries(flags).map(([k,v])=><label key={k} style={{display:'flex',gap:8,margin:10}}><input type="checkbox" checked={!!form.permissions[k]} onChange={e=>setForm(f=>({...f,permissions:{...f.permissions,[k]:e.target.checked}}))}/>{v}</label>)}</fieldset>
  <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setOpened(false)}>Cancelar</button><button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar'}</button></div>
