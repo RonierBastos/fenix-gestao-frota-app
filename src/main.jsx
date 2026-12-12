@@ -126,6 +126,7 @@ function App(){
   const knownFuelingIdsRef=useRef(null);
   const pendingFuelingIdsRef=useRef(new Set());
   const fuelingLoadSerialRef=useRef(0);
+  const [selectedAlertFueling,setSelectedAlertFueling]=useState(null);
   const [editingFueling,setEditingFueling]=useState(null);
   const [editFuelingForm,setEditFuelingForm]=useState(null);
   const [replacementReceipt,setReplacementReceipt]=useState(null);
@@ -371,6 +372,14 @@ function App(){
     }
     return results.sort((a,b)=>b.date-a.date);
   },[vehicles,fuelings,alertSettings]);
+  // O botão de cada alerta identifica o registro por ID, não por posição na lista.
+  // Assim a conferência continua apontando para o abastecimento correto após atualizações ao vivo.
+  const detailFueling=selectedAlertFueling
+    ?fuelings.find(record=>String(record.id)===selectedAlertFueling.id):null;
+  const detailActiveAlert=selectedAlertFueling
+    ?alertEvents.find(event=>event.id===selectedAlertFueling.id&&event.kind===selectedAlertFueling.kind)
+      ||alertEvents.find(event=>event.id===selectedAlertFueling.id)
+    :null;
   const filteredAlertEvents=useMemo(()=>alertEvents.filter(a=>
     (alertVehicleFilter==='Todos'||a.vehicleId===alertVehicleFilter)&&
     (alertReadFilter==='todos'||(alertReadFilter==='lidos'
@@ -1103,7 +1112,7 @@ function App(){
                onClick={()=>markAlertRead(fuelingAlertKey(item),!readAlertKeys.has(fuelingAlertKey(item)))}>
                <CheckCircle2 size={16}/>{readAlertKeys.has(fuelingAlertKey(item))?'Marcar como não lido':'Marcar como lido'}
              </button>
-             <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter(item.vehicleId);setHistoryStartDate('');setHistoryEndDate('');setPage('Abastecimentos');}}>Ver histórico</button>
+             <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling({id:String(item.id),kind:item.kind})}><FileText size={15}/> Ver detalhes</button>
            </div>
          </article>)}
        </div>}
@@ -1163,6 +1172,94 @@ function App(){
  <footer className="footer">Fênix Auto Socorro · Gestão de Frota <span>Primeira etapa: cadastro de veículos</span></footer></main>
  {mobileNav&&<button className="scrim" aria-label="Fechar menu" onClick={()=>setMobileNav(false)}/>}
  {showForm&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false)}}><section className="modal"><div className="modal-heading"><div><p className="eyebrow">FROTA</p><h2>{editing?'Editar veículo':'Cadastrar veículo'}</h2><p className="muted">Os campos com * são obrigatórios.</p></div><button className="icon-btn" onClick={()=>setShowForm(false)}><X/></button></div><form className="vehicle-form" onSubmit={saveVehicle}><label>Placa *<input autoFocus value={form.plate} onChange={e=>setForm({...form,plate:e.target.value.toUpperCase()})} placeholder="ABC1D23" maxLength={8} required/></label><label>Modelo *<input value={form.model} onChange={e=>setForm({...form,model:e.target.value})} placeholder="Ex.: Iveco Daily" required/></label><label>Tipo de veículo<select value={form.kind} onChange={e=>setForm({...form,kind:e.target.value})}><option>Guincho leve</option><option>Guincho pesado</option><option>Carro</option><option>Moto</option><option>Outros</option></select></label><label>Combustível principal<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label><label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select></label><label className="full">Observações<textarea rows="3" value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Informações úteis sobre o veículo (opcional)"/></label><div className="form-actions"><button type="button" className="secondary" onClick={()=>setShowForm(false)}>Cancelar</button><button disabled={busy} className="primary">{busy?'Salvando…':editing?'Salvar alterações':'Cadastrar veículo'}</button></div></form></section></div>}
+
+ {selectedAlertFueling&&!editingFueling&&!photoPreview&&page==='Alertas'&&<div className="modal-backdrop fenix-fueling-detail-backdrop"
+   onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedAlertFueling(null)}}>
+   <section className="modal fenix-fueling-detail-modal" role="dialog" aria-modal="true"
+     aria-label="Detalhes do abastecimento" aria-labelledby="fenix-fueling-detail-title">
+     <div className="modal-heading">
+       <div><p className="eyebrow">CONFERÊNCIA DE ABASTECIMENTO</p>
+         <h2 id="fenix-fueling-detail-title">{detailFueling
+           ?(detailFueling.vehicles?.plate||vehicles.find(v=>v.id===detailFueling.vehicle_id)?.plate||'Veículo')+' · Abastecimento'
+           :'Abastecimento não encontrado'}</h2>
+         <p className="muted">Registro específico relacionado ao alerta selecionado.</p>
+       </div>
+       <button type="button" className="icon-btn" aria-label="Fechar detalhes"
+         onClick={()=>setSelectedAlertFueling(null)}><X size={19}/></button>
+     </div>
+     {!detailFueling?<div className="fenix-fueling-detail-missing">
+       <AlertTriangle size={22}/>
+       <p>Este abastecimento não está mais disponível no histórico ativo. Ele pode ter sido excluído logicamente ou alterado por outro usuário.</p>
+       <button type="button" className="secondary" onClick={()=>{loadFuelings();setSelectedAlertFueling(null)}}>Voltar aos alertas</button>
+     </div>:<>
+       {detailActiveAlert?<div className={'fenix-fueling-detail-alert '+(detailActiveAlert.severity==='critical'?'critical':'warning')}>
+         <AlertTriangle size={21}/>
+         <div><b>{detailActiveAlert.title}</b>
+           <p>{detailActiveAlert.message}</p>
+           <small>KM anterior: {detailActiveAlert.oldKm.toLocaleString('pt-BR')} km ·
+             KM informado: {detailActiveAlert.newKm.toLocaleString('pt-BR')} km ·
+             Distância: {detailActiveAlert.distance.toLocaleString('pt-BR')} km
+             {detailActiveAlert.average!==undefined&&<>
+               {' '}· Média aparente: <strong>{formatKmL(detailActiveAlert.average)}</strong>
+               {' '}· Limite configurado: {formatKmL(detailActiveAlert.limit)}
+             </>}
+           </small>
+         </div>
+       </div>:<div className="fenix-fueling-detail-ok"><CheckCircle2 size={19}/>
+         <span>Com os dados atuais, o alerta deste registro não está mais ativo. O abastecimento continua no histórico.</span>
+       </div>}
+       <div className="fenix-fueling-detail-grid">
+         <div><small>Veículo</small><strong>{detailFueling.vehicles?.plate||
+           vehicles.find(v=>v.id===detailFueling.vehicle_id)?.plate||'—'}</strong>
+           <span>{detailFueling.vehicles?.model||
+             vehicles.find(v=>v.id===detailFueling.vehicle_id)?.model||''}</span></div>
+         <div><small>Data e hora</small><strong>{new Date(fuelingTime(detailFueling)).toLocaleString('pt-BR')}</strong></div>
+         <div><small>Quilometragem</small><strong>{Number(detailFueling.odometer).toLocaleString('pt-BR')} km</strong></div>
+         <div><small>Combustível</small><strong>{detailFueling.fuel_type||'—'}</strong></div>
+         <div><small>Quantidade</small><strong>{Number(detailFueling.liters).toLocaleString('pt-BR',{maximumFractionDigits:3})} {detailFueling.fuel_type==='GNV'?'m³':'L'}</strong></div>
+         <div><small>Preço unitário</small><strong>{fuelingUnitPrice(detailFueling)==null?'—':
+           fuelingUnitPrice(detailFueling).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:4})}
+           /{detailFueling.fuel_type==='GNV'?'m³':'L'}</strong></div>
+         <div><small>Valor total</small><strong>{Number(detailFueling.total_amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong></div>
+         <div><small>Posto</small><strong>{detailFueling.station||'Não informado'}</strong></div>
+         <div><small>Estado do tanque</small><strong>{tankStatusLabel(detailFueling)}</strong></div>
+         <div><small>Registro efetuado</small><strong>{new Date(detailFueling.created_at).toLocaleString('pt-BR')}</strong></div>
+       </div>
+       {detailFueling.notes&&<div className="fenix-fueling-detail-notes">
+         <small>Observações do abastecimento</small><p>{detailFueling.notes}</p>
+       </div>}
+       {detailFueling.edited_at&&<div className="fenix-fueling-detail-notes">
+         <small>Última correção: {new Date(detailFueling.edited_at).toLocaleString('pt-BR')}</small>
+         <p>{detailFueling.correction_reason||'Correção registrada na auditoria.'}</p>
+       </div>}
+       <div className="fenix-fueling-detail-photos">
+         <div><h3>Fotos do abastecimento</h3>
+           <small>Imagens privadas, abertas com acesso temporário e seguro.</small></div>
+         <div className="fenix-fueling-detail-photo-buttons">
+           <button type="button" className="secondary" disabled={photoLoading||!detailFueling.receipt_photo_path}
+             onClick={()=>openFuelingPhoto(detailFueling.receipt_photo_path,'Comprovante · '+(detailFueling.vehicles?.plate||''))}>
+             <FileText size={17}/> Ver comprovante
+           </button>
+           <button type="button" className="secondary" disabled={photoLoading||!detailFueling.odometer_photo_path}
+             onClick={()=>openFuelingPhoto(detailFueling.odometer_photo_path,'Hodômetro · '+(detailFueling.vehicles?.plate||''))}>
+             <Truck size={17}/> Ver foto do hodômetro
+           </button>
+         </div>
+         {(!detailFueling.receipt_photo_path||!detailFueling.odometer_photo_path)&&
+           <small>Alguns registros antigos podem não ter as duas fotografias anexadas.</small>}
+       </div>
+       <div className="fenix-fueling-detail-footer">
+         <small>Conferir o registro não o marca automaticamente como lido nem altera as médias.</small>
+         <div className="fenix-fueling-detail-footer-actions">
+           <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling(null)}>Fechar</button>
+           {isFuelingAdmin&&<button type="button" className="primary"
+             onClick={()=>openEditFueling(detailFueling)}><Pencil size={17}/> Corrigir / Editar abastecimento</button>}
+         </div>
+         {!isFuelingAdmin&&<small className="fenix-fueling-detail-admin-note">Somente administradores podem corrigir lançamentos.</small>}
+       </div>
+     </>}
+   </section>
+ </div>}
  {editingFueling&&editFuelingForm&&isFuelingAdmin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditingFueling(null)}}>
    <section className="modal fenix-admin-fueling-modal" role="dialog" aria-modal="true" aria-label="Editar abastecimento">
      <div className="modal-heading"><div><p className="eyebrow">SOMENTE ADMINISTRADOR</p><h2>Editar abastecimento</h2><p className="muted">Corrija os dados e registre o motivo. As fotos anteriores são preservadas para auditoria.</p></div><button type="button" className="icon-btn" disabled={busy} onClick={()=>setEditingFueling(null)} aria-label="Fechar edição"><X/></button></div>
@@ -1175,8 +1272,8 @@ function App(){
        <label>Valor total (R$) *<input type="number" min="0" step="0.01" required value={editFuelingForm.total_amount} onChange={e=>setEditFuelingForm({...editFuelingForm,total_amount:e.target.value})}/></label>
        <label>Data e hora *<input type="datetime-local" required value={editFuelingForm.fueling_at} onChange={e=>setEditFuelingForm({...editFuelingForm,fueling_at:e.target.value})}/></label>
        <label>Posto de combustível<input value={editFuelingForm.station} onChange={e=>setEditFuelingForm({...editFuelingForm,station:e.target.value})}/></label>
-       <label>Substituir comprovante (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementReceipt(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small></label>
-       <label>Substituir foto do hodômetro (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementOdometer(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small></label>
+       <label>Substituir comprovante (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementReceipt(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small>{editingFueling.receipt_photo_path&&<button type="button" className="secondary fenix-edit-current-photo" disabled={photoLoading||busy} onClick={()=>openFuelingPhoto(editingFueling.receipt_photo_path,'Comprovante atual')}>Conferir foto atual</button>}</label>
+       <label>Substituir foto do hodômetro (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementOdometer(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small>{editingFueling.odometer_photo_path&&<button type="button" className="secondary fenix-edit-current-photo" disabled={photoLoading||busy} onClick={()=>openFuelingPhoto(editingFueling.odometer_photo_path,'Hodômetro atual')}>Conferir foto atual</button>}</label>
        <label className="full">Observações<textarea rows="2" value={editFuelingForm.notes} onChange={e=>setEditFuelingForm({...editFuelingForm,notes:e.target.value})}/></label>
        <label className="full">Estado do tanque <select value={editFuelingForm.tank_fill_status} onChange={e=>setEditFuelingForm({...editFuelingForm,tank_fill_status:e.target.value,full_tank:['full','assumed_full'].includes(e.target.value)})}><option value="unknown">Não informado</option><option value="full">Cheio (confirmado)</option><option value="partial">Parcial (confirmado)</option><option value="assumed_full">Cheio presumido (histórico)</option><option value="assumed_partial">Parcial presumido (histórico)</option></select><small>O sistema antigo não confirmava tanque cheio ou parcial. Presumido não significa comprovado.</small></label>
        <label className="full">Motivo da correção *<textarea required minLength={5} rows="2" value={editFuelingForm.correction_reason} onChange={e=>setEditFuelingForm({...editFuelingForm,correction_reason:e.target.value})} placeholder="Ex.: Motorista informou a quilometragem incorreta"/></label>
