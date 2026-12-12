@@ -973,20 +973,45 @@ function App(){
      <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Central de Alertas</h1>
        <p className="muted">Abastecimentos e manutenções organizados em áreas separadas para facilitar a conferência.</p>
      </div>
-     <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();loadVehicles();}}>Atualizar</button>
+     <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();loadVehicles();loadAlertReads();}}>Atualizar</button>
    </div>
    <div className="fenix-alert-tabs" aria-label="Categorias de alertas">
      <button type="button" aria-pressed={alertCategory==='abastecimentos'}
        className={alertCategory==='abastecimentos'?'selected':''}
        onClick={()=>setAlertCategory('abastecimentos')}>
-       <Fuel size={20}/><span>Abastecimentos</span><strong>{alertEvents.length}</strong>
+       <Fuel size={20}/><span>Abastecimentos</span><strong>{alertReadsReady?unreadFuelAlertCount:'…'} novos</strong>
      </button>
      <button type="button" aria-pressed={alertCategory==='manutencoes'}
        className={alertCategory==='manutencoes'?'selected':''}
        onClick={()=>setAlertCategory('manutencoes')}>
-       <Wrench size={20}/><span>Manutenções</span><strong>{maintenanceAttention.length}</strong>
+       <Wrench size={20}/><span>Manutenções</span><strong>{alertReadsReady?unreadMaintenanceAlertCount:'…'} novos</strong>
      </button>
    </div>
+
+   <div className="fenix-alert-read-toolbar">
+     <div className="fenix-alert-read-summary"><Bell size={18}/><div>
+       <b>{alertReadsReady
+         ?currentCategoryUnread+' não lido(s) de '+currentCategoryTotal+' alerta(s)'
+         :'Carregando marcações de leitura…'}</b>
+       <small>A leitura fica salva na sua conta. Marcar como lido não resolve o problema.</small>
+     </div></div>
+     <label>Mostrar
+       <select value={alertReadFilter} disabled={!alertReadsReady}
+         onChange={e=>setAlertReadFilter(e.target.value)}>
+         <option value="todos">Todos</option>
+         <option value="nao-lidos">Não lidos</option>
+         <option value="lidos">Lidos</option>
+       </select>
+     </label>
+     <button className="secondary fenix-alert-mark-all" type="button"
+       onClick={markAllCurrentAlertsRead}
+       disabled={!alertReadsReady||alertReadBusy||currentCategoryUnread===0}>
+       <CheckCircle2 size={17}/> Marcar todos desta categoria como lidos
+     </button>
+   </div>
+   {alertReadsError&&<div className="fenix-alert-error" role="alert">
+     {alertReadsError} <button type="button" className="secondary" onClick={loadAlertReads}>Tentar novamente</button>
+   </div>}
    {alertCategory==='abastecimentos'&&<div className="fenix-alert-section" aria-label="Alertas de abastecimentos">
    <div className="fenix-alert-stats">
      <div className="panel"><small>Ocorrências no histórico</small><strong>{alertEvents.length}</strong></div>
@@ -1051,7 +1076,9 @@ function App(){
        </label>
        <span className="result-count">{filteredAlertEvents.length} ocorrência(s)</span>
      </div>
-     {filteredAlertEvents.length===0?<div className="empty">Nenhuma divergência encontrada com os parâmetros atuais.</div>:
+     {filteredAlertEvents.length===0?<div className="empty">{alertReadFilter==='todos'
+ ?'Nenhuma divergência encontrada com os parâmetros atuais.'
+ :'Nenhum alerta de abastecimento corresponde ao filtro de leitura selecionado.'}</div>:
        <div className="fenix-alert-list">
          {filteredAlertEvents.map((item,index)=><article key={item.id+'-'+item.kind+'-'+index}
            className={'fenix-alert-item '+(item.severity==='critical'?'fenix-alert-critical':'fenix-alert-warning')}>
@@ -1069,7 +1096,7 @@ function App(){
            <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter(item.vehicleId);setHistoryStartDate('');setHistoryEndDate('');setPage('Abastecimentos');}}>Ver histórico</button>
          </article>)}
        </div>}
-     <p className="fenix-alert-footnote">Os alertas são recalculados quando os parâmetros ou os abastecimentos mudam. Não são exclusões, penalidades nem diagnósticos. Nesta etapa, ainda não há confirmação/encerramento individual de alertas.</p>
+     <p className="fenix-alert-footnote">Os alertas são recalculados quando os parâmetros ou os abastecimentos mudam. Não são exclusões, penalidades nem diagnósticos. Marcar como lido apenas confirma a visualização e não significa que o problema foi resolvido.</p>
    </div>
    </div>}
    {alertCategory==='manutencoes'&&<div className="fenix-alert-section" aria-label="Alertas de manutenções">
@@ -1082,8 +1109,10 @@ function App(){
        <div className="panel-heading"><div><h2>Veículos em atenção para manutenção</h2>
          <p>Esta lista considera os status <b>Manutenção próxima</b> e <b>Em manutenção</b> informados no cadastro da frota.</p>
        </div></div>
-       {maintenanceAttention.length===0?
-         <div className="empty">Nenhum veículo está marcado como manutenção próxima ou em manutenção.</div>:
+       {filteredMaintenanceAttention.length===0?
+         <div className="empty">{maintenanceAttention.length===0
+           ?'Nenhum veículo está marcado como manutenção próxima ou em manutenção.'
+           :'Nenhum alerta de manutenção corresponde ao filtro de leitura selecionado.'}</div>:
          <div className="fenix-maintenance-alert-list">
            {maintenanceAttention.map(vehicle=><article key={vehicle.id} className="fenix-maintenance-alert-item">
              <span className={'fenix-maintenance-alert-icon '+(vehicle.status==='Manutenção próxima'?'next':'active')}><Wrench size={20}/></span>
