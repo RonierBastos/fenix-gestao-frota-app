@@ -72,3 +72,8 @@
 .driver-flash.is-error{background:var(--fx-surface-alt);border-color:var(--fx-border);color:#d55b54}
 @media(max-width:520px){.driver-app{box-shadow:none}.driver-fab{left:auto;right:20px;transform:none}.driver-body{padding-left:19px;padding-right:19px}.driver-header{padding-left:19px;padding-right:19px}}
 @media(max-width:340px){.driver-fuel-values strong{font-size:12px}.driver-form-two{grid-template-columns:1fr}.driver-photo-row{grid-template-columns:1fr}}
+
+/* Separação visual entre abastecimentos próprios e histórico do caminhão. */
+.driver-record-filter{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:16px 0 8px;padding:5px;border-radius:12px;background:var(--fx-surface-alt);border:1px solid var(--fx-border)}
+.driver-record-filter button{border:0;background:transparent;border-radius:9px;min-height:43px;padding:7px;color:var(--fx-muted);font-size:12px;font-weight:750;cursor:pointer}
+.driver-record-filter button.selected{background:var(--fx-surface);color:var(--fx-orange);border:1px solid var(--fx-border);box-shadow:0 3px 9px rgba(0,0,0,.05)}
