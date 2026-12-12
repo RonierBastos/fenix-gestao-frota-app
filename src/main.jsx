@@ -2273,7 +2273,7 @@ function TeamPanel({client,admin,manager,vehicles,notify}){
     <span><b>{vehicle.plate}</b><small>{vehicle.model}</small></span>
    </label>)}</div>}
   <small>{form.vehicle_ids.length} caminhão(ões) autorizado(s). Sem seleção, o motorista não poderá cadastrar abastecimentos até receber uma vinculação.</small>
- </fieldset>
+ </fieldset>}
  {editId&&<label><input type="checkbox" checked={!!form.active} onChange={e=>setForm(f=>({...f,active:e.target.checked}))}/> Conta ativa</label>}
  <fieldset style={{border:'1px solid #8886',borderRadius:10,padding:12}}><legend>Permissões individuais</legend>{Object.entries(flags).map(([k,v])=><label key={k} style={{display:'flex',gap:8,margin:10}}><input type="checkbox" checked={!!form.permissions[k]} onChange={e=>setForm(f=>({...f,permissions:{...f.permissions,[k]:e.target.checked}}))}/>{v}</label>)}</fieldset>
  <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setOpened(false)}>Cancelar</button><button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar'}</button></div>
