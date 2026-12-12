@@ -1149,26 +1149,47 @@ function App(){
           <strong>{pricingSummary.weightedPrice===null?'—':formatFuelPrice(pricingSummary.weightedPrice,pricingSummary.unit)}</strong>
           <small>{pricingSummary.count} abastecimento(s) · {pricingSummary.totalLiters.toLocaleString('pt-BR',{maximumFractionDigits:3})} {pricingSummary.unit}</small>
         </article>
-        <article className="fenix-fuelings-price-card is-min">
+        <article className={'fenix-fuelings-price-card is-min'+(pricingSummary.min?' fenix-fuelings-price-clickable':'')}
+          role={pricingSummary.min?'button':undefined}
+          tabIndex={pricingSummary.min?0:undefined}
+          aria-label={pricingSummary.min?'Ver detalhes e corrigir abastecimento com menor preço registrado':undefined}
+          onClick={()=>{if(pricingSummary.min)setSelectedAlertFueling({id:String(pricingSummary.min.id),kind:'history'});}}
+          onKeyDown={e=>{if(pricingSummary.min&&(e.key==='Enter'||e.key===' ')){
+            e.preventDefault();setSelectedAlertFueling({id:String(pricingSummary.min.id),kind:'history'});
+          }}}>
           <div className="fenix-fuelings-price-title"><span>Menor preço registrado</span><CheckCircle2 size={20}/></div>
           <strong>{pricingSummary.min?formatFuelPrice(fuelingUnitPrice(pricingSummary.min),pricingSummary.unit):'—'}</strong>
           {pricingSummary.min?<small>
             {pricingSummary.min.station?.trim()||'Posto não informado'} · {new Date(fuelingTime(pricingSummary.min)).toLocaleDateString('pt-BR')}
             <br/>{pricingSummary.min.vehicles?.plate||vehicles.find(v=>v.id===pricingSummary.min.vehicle_id)?.plate||'Veículo'}
           </small>:<small>Sem abastecimentos para comparar.</small>}
+          {pricingSummary.min&&<span className="fenix-fuelings-price-cta">
+            <FileText size={15}/> Ver abastecimento e corrigir
+          </span>}
         </article>
-        <article className="fenix-fuelings-price-card is-max">
+        <article className={'fenix-fuelings-price-card is-max'+(pricingSummary.max?' fenix-fuelings-price-clickable':'')}
+          role={pricingSummary.max?'button':undefined}
+          tabIndex={pricingSummary.max?0:undefined}
+          aria-label={pricingSummary.max?'Ver detalhes e corrigir abastecimento com maior preço registrado':undefined}
+          onClick={()=>{if(pricingSummary.max)setSelectedAlertFueling({id:String(pricingSummary.max.id),kind:'history'});}}
+          onKeyDown={e=>{if(pricingSummary.max&&(e.key==='Enter'||e.key===' ')){
+            e.preventDefault();setSelectedAlertFueling({id:String(pricingSummary.max.id),kind:'history'});
+          }}}>
           <div className="fenix-fuelings-price-title"><span>Maior preço registrado</span><AlertTriangle size={20}/></div>
           <strong>{pricingSummary.max?formatFuelPrice(fuelingUnitPrice(pricingSummary.max),pricingSummary.unit):'—'}</strong>
           {pricingSummary.max?<small>
             {pricingSummary.max.station?.trim()||'Posto não informado'} · {new Date(fuelingTime(pricingSummary.max)).toLocaleDateString('pt-BR')}
             <br/>{pricingSummary.max.vehicles?.plate||vehicles.find(v=>v.id===pricingSummary.max.vehicle_id)?.plate||'Veículo'}
           </small>:<small>Sem abastecimentos para comparar.</small>}
+          {pricingSummary.max&&<span className="fenix-fuelings-price-cta">
+            <FileText size={15}/> Ver abastecimento e corrigir
+          </span>}
         </article>
       </div>
       <p className="fenix-fuelings-price-footnote">
         <CheckCircle2 size={15}/> Preço médio = soma dos valores pagos ÷ soma dos {pricingSummary.unit==='L'?'litros':'metros cúbicos'} abastecidos.
-        Os extremos mostram preços unitários registrados. Diesel, Arla e GNV nunca são misturados nesta análise.
+        Clique nos cartões de menor e maior preço para conferir o abastecimento específico e, se necessário, corrigi-lo.
+        Diesel, Arla e GNV nunca são misturados nesta análise.
       </p>
 
       <details className="fenix-fuelings-extra-analysis">
