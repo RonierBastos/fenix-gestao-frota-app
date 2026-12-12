@@ -1936,18 +1936,36 @@ function Stat({icon:Icon,label,value,note}){return <div className="stat-card"><d
 function TeamPanel({client,admin,notify}){
  const empty=()=>({full_name:'',email:'',password:'',phone:'',job_title:'',role:'driver',active:true,permissions:{receive_fuel_alerts:true,edit_fueling_once:false,request_maintenance:false,view_reports:false,view_maintenance:false}});
  const flags={receive_fuel_alerts:'Receber alertas',edit_fueling_once:'Edição única (em preparação)',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
- const [people,setPeople]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false);
+ const [people,setPeople]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
  async function reload(){if(!client||!admin)return;const {data,error}=await client.from('profiles').select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false});if(error)notify(error.message);else setPeople(data||[])}
  useEffect(()=>{reload()},[admin]);
- function openNew(){setEditId(null);setForm(empty());setOpened(true)}
- function openEdit(p){setEditId(p.id);setForm({...empty(),...p,permissions:{...empty().permissions,...p.permissions}});setOpened(true)}
- async function save(e){e.preventDefault();setBusy(true);const {data,error}=await client.functions.invoke('fenix-team-admin',{body:{...form,action:editId?'update':'create',id:editId}});setBusy(false);if(error||data?.error){notify(data?.error||error?.message||'Erro ao salvar');return}setOpened(false);notify(data?.message||'Colaborador salvo');reload()}
+ function openNew(){setEditId(null);setForm(empty());setTeamError('');setOpened(true)}
+ function openEdit(p){setEditId(p.id);setForm({...empty(),...p,permissions:{...empty().permissions,...p.permissions}});setTeamError('');setOpened(true)}
+ async function save(e){
+  e.preventDefault();
+  setBusy(true);setTeamError('');
+  try{
+   const {data,error}=await client.functions.invoke('fenix-team-admin',{body:{...form,action:editId?'update':'create',id:editId}});
+   let message=data?.error||'';
+   if(error?.context && typeof error.context.json==='function'){
+     try{const details=await error.context.json();message=details?.error||details?.message||message}catch{}
+   }
+   if(error||data?.error){
+    const detail=message||error?.message||'Não foi possível salvar o colaborador.';
+    setTeamError(detail);
+    return;
+   }
+   setOpened(false);notify(data?.message||'Colaborador salvo');reload();
+  }catch(ex){setTeamError('Não foi possível concluir o cadastro. Confira a conexão e tente novamente.')}
+  finally{setBusy(false)}
+ }
  return <section className="content">
  <div className="page-heading"><div><p className="eyebrow">CONTROLE DE ACESSO</p><h1>Equipe</h1><p className="muted">Contas e permissões por colaborador, sem veículo fixo.</p></div>{admin&&<button type="button" className="primary" onClick={openNew}><Plus size={17}/> Novo colaborador</button>}</div>
  {admin?<div className="panel" style={{padding:20}}><p><b>{people.filter(p=>p.active).length}</b> ativos · <b>{people.filter(p=>p.role==='driver').length}</b> motoristas · <b>{people.filter(p=>p.role==='manager').length}</b> gestores</p>
  <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{people.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{p.role!=='admin'&&<button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>}</td></tr>)}</tbody></table></div></div>:<div className="panel"><p>Somente o administrador pode gerenciar contas.</p></div>}
  {opened&&admin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpened(false)}}><section className="modal"><div className="modal-heading"><h2>{editId?'Editar colaborador':'Novo colaborador'}</h2><button type="button" className="icon-btn" onClick={()=>setOpened(false)}><X/></button></div>
  <form className="vehicle-form" onSubmit={save}>
+ {teamError&&<div role="alert" style={{padding:12,borderRadius:9,border:'1px solid #dc683c',color:'#ff976b',fontWeight:600,gridColumn:'1 / -1'}}>{teamError}</div>}
  <label>Nome completo<input required minLength={3} maxLength={120} value={form.full_name} onChange={e=>setForm(f=>({...f,full_name:e.target.value}))}/></label>
  {!editId&&<><label>E-mail de acesso<input type="email" required value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))}/></label><label>Senha temporária (mínimo 10 caracteres)<input type="password" required minLength={10} value={form.password} onChange={e=>setForm(f=>({...f,password:e.target.value}))}/></label></>}
  <label>Telefone<input value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))}/></label>
