@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { LayoutDashboard, Truck, Users, Wrench, Fuel, FileText, Bell, Plus, Search, LogOut, Menu, X, ShieldCheck, Cloud, CloudOff, Pencil, Trash2, CheckCircle2, AlertTriangle, Sun, Moon } from 'lucide-react';
 import './styles.css';
 import './fenix-theme.css';
+import DriverWorkspace from './DriverWorkspace.jsx';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -1152,6 +1153,7 @@ function App(){
    {authNotice&&<p role="alert" style={{color:'#b91c1c',fontSize:14,marginTop:12}}>{authNotice}</p>}
    <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
  </section></main>;
+ if(isDriver)return <DriverWorkspace client={supabase} session={session} profile={profile} onLogout={logout}/>;
  return <div className="app-shell fenix-premium-shell">
   <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.filter(([name])=>!isDriver||name==='Abastecimentos').map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertReadsReady&&unreadAlertCount>0&&
   <em title="Alertas não lidos">{unreadAlertCount>99?'99+':unreadAlertCount}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
