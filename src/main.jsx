@@ -2038,6 +2038,7 @@ function TeamPanel({client,admin,manager,notify}){
  const flags={receive_fuel_alerts:'Receber alertas (configuração para a próxima etapa)',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
  const [people,setPeople]=useState([]),[teamEvents,setTeamEvents]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
  const [peopleOpen,setPeopleOpen]=useState(false),[peoplePage,setPeoplePage]=useState(1);
+ const [resetTarget,setResetTarget]=useState(null),[resetPassword,setResetPassword]=useState(''),[resetError,setResetError]=useState(''),[resetBusy,setResetBusy]=useState(false);
  const [historyOpen,setHistoryOpen]=useState(false),[historyPage,setHistoryPage]=useState(1),[historyCount,setHistoryCount]=useState(0),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[historyRevision,setHistoryRevision]=useState(0);
  const staffPages=Math.max(1,Math.ceil(people.length/20));
  const staffOnPage=people.slice((peoplePage-1)*20,peoplePage*20);
@@ -2070,6 +2071,27 @@ function TeamPanel({client,admin,manager,notify}){
    return()=>{cancelled=true};
  },[client,canViewTeam,historyOpen,historyPage,historyRevision]);
 
+ async function resetColleaguePassword(e){
+   e.preventDefault();
+   if(!admin||!resetTarget||resetBusy)return;
+   setResetBusy(true);setResetError('');
+   try{
+     const {data:{user},error:userError}=await client.auth.getUser();
+     if(userError||!user)throw new Error('Sua sessão expirou. Entre novamente como administrador.');
+     const {data:{session}}=await client.auth.getSession();
+     if(!session?.access_token)throw new Error('Sua sessão expirou. Entre novamente como administrador.');
+     const {data,error}=await client.functions.invoke('fenix-team-admin',{
+       headers:{Authorization:'Bearer '+session.access_token},
+       body:{action:'reset_password',id:resetTarget.id,new_password:resetPassword}
+     });
+     let message=data?.error;
+     if(error?.context?.json){try{const body=await error.context.json();message=body?.error||message}catch{}}
+     if(error||data?.error)throw new Error(message||error?.message||'Não foi possível alterar a senha.');
+     setResetTarget(null);setResetPassword('');notify('Senha redefinida. Informe a nova senha ao colaborador por um canal privado.');
+     if(historyOpen){setHistoryPage(1);setHistoryRevision(v=>v+1)}
+   }catch(err){setResetError(err?.message||'Falha ao redefinir senha.')}
+   finally{setResetBusy(false)}
+ }
  function openNew(){setEditId(null);setForm(empty());setTeamError('');setOpened(true)}
  function openEdit(p){setEditId(p.id);setForm({...empty(),...p,permissions:{...empty().permissions,...p.permissions}});setTeamError('');setOpened(true)}
  async function save(e){
@@ -2130,7 +2152,10 @@ function TeamPanel({client,admin,manager,notify}){
      </button>
    </div>
    {peopleOpen&&<>
-     <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{staffOnPage.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{admin&&p.role!=='admin'&&<button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>}</td></tr>)}</tbody></table></div>
+     <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{staffOnPage.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{admin&&p.role!=='admin'&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      <button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>
+      <button type="button" className="secondary" onClick={()=>{setResetTarget(p);setResetPassword('');setResetError('')}}>Redefinir senha</button>
+     </div>}</td></tr>)}</tbody></table></div>
      {people.length===0?<p className="muted">Nenhum colaborador encontrado.</p>:
        <div className="fenix-team-pagination">
          <small>{(peoplePage-1)*20+1}–{Math.min(peoplePage*20,people.length)} de {people.length} colaboradores · 20 por página</small>
@@ -2173,6 +2198,24 @@ function TeamPanel({client,admin,manager,notify}){
    </>}
  </div>
  </div>:<div className="panel"><p>Não foi possível consultar a equipe com sua conta atual.</p></div>}
+ {resetTarget&&admin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!resetBusy)setResetTarget(null)}}>
+  <section className="modal" role="dialog" aria-modal="true" aria-label="Redefinir senha do colaborador">
+   <div className="modal-heading"><div><h2>Redefinir senha</h2><p className="muted">{resetTarget.full_name}</p></div>
+    <button type="button" className="icon-btn" disabled={resetBusy} aria-label="Fechar" onClick={()=>setResetTarget(null)}><X/></button></div>
+   <p className="muted">Por segurança, não é possível visualizar a senha atual. Defina uma nova senha temporária e informe-a diretamente ao funcionário.</p>
+   <form onSubmit={resetColleaguePassword} style={{display:'grid',gap:14}}>
+    <label style={{display:'grid',gap:8}}>Nova senha (mínimo 6 caracteres)
+      <input type="password" minLength={6} maxLength={128} required autoComplete="new-password"
+        value={resetPassword} onChange={e=>setResetPassword(e.target.value)}/>
+    </label>
+    {resetError&&<p role="alert" style={{color:'#ff976b'}}>{resetError}</p>}
+    <div className="modal-actions">
+     <button type="button" className="secondary" disabled={resetBusy} onClick={()=>setResetTarget(null)}>Cancelar</button>
+     <button type="submit" className="primary" disabled={resetBusy||resetPassword.length<6}>{resetBusy?'Atualizando…':'Confirmar nova senha'}</button>
+    </div>
+   </form>
+  </section>
+ </div>}
  {opened&&admin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpened(false)}}><section className="modal"><div className="modal-heading"><h2>{editId?'Editar colaborador':'Novo colaborador'}</h2><button type="button" className="icon-btn" onClick={()=>setOpened(false)}><X/></button></div>
  <form className="vehicle-form" onSubmit={save}>
  {teamError&&<div role="alert" style={{padding:12,borderRadius:9,border:'1px solid #dc683c',color:'#ff976b',fontWeight:600,gridColumn:'1 / -1'}}>{teamError}</div>}
