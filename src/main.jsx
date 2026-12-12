@@ -2051,19 +2051,46 @@ function TeamPanel({client,admin,manager,notify}){
  async function save(e){
   e.preventDefault();
   setBusy(true);setTeamError('');
+  const sessionError='Sua sessão de administrador não é mais válida. Saia da conta, entre novamente e repita o cadastro. Os dados preenchidos permanecerão neste formulário até você sair.';
   try{
-   const {data,error}=await client.functions.invoke('fenix-team-admin',{body:{...form,action:editId?'update':'create',id:editId}});
+   // A função administrativa valida a sessão no serviço Auth, não apenas o JWT local.
+   // Restabeleça uma sessão confirmada antes de criar contas para evitar 401 silencioso.
+   let {data:authData,error:authError}=await client.auth.getUser();
+   if(authError||!authData?.user){
+     const refreshed=await client.auth.refreshSession();
+     if(refreshed.error||!refreshed.data?.session){
+       setTeamError(sessionError);return;
+     }
+     const checked=await client.auth.getUser();
+     if(checked.error||!checked.data?.user){setTeamError(sessionError);return;}
+   }
+   const submit=async()=>{
+     const {data:{session:validSession},error:sessionErrorResult}=await client.auth.getSession();
+     if(sessionErrorResult||!validSession?.access_token)return {data:null,error:new Error('Sessão inválida')};
+     return await client.functions.invoke('fenix-team-admin',{
+       headers:{Authorization:'Bearer '+validSession.access_token},
+       body:{...form,action:editId?'update':'create',id:editId}
+     });
+   };
+   let {data,error}=await submit();
+   // Sessão pode ser revogada entre a conferência e o envio. Revalidar uma só vez.
+   if(error?.context?.status===401){
+     const refreshed=await client.auth.refreshSession();
+     if(!refreshed.error&&refreshed.data?.session)({data,error}=await submit());
+   }
    let message=data?.error||'';
-   if(error?.context && typeof error.context.json==='function'){
+   if(error?.context&&typeof error.context.json==='function'){
      try{const details=await error.context.json();message=details?.error||details?.message||message}catch{}
    }
    if(error||data?.error){
-    const detail=message||error?.message||'Não foi possível salvar o colaborador.';
-    setTeamError(detail);
+    if(error?.context?.status===401||/sessão inválida|session not found|invalid session/i.test(message)){
+     setTeamError(sessionError);return;
+    }
+    setTeamError(message||error?.message||'Não foi possível salvar o colaborador.');
     return;
    }
    setOpened(false);notify(data?.message||'Colaborador salvo');reload();
-  }catch(ex){setTeamError('Não foi possível concluir o cadastro. Confira a conexão e tente novamente.')}
+  }catch(ex){setTeamError('Não foi possível concluir o cadastro: '+(ex?.message||'erro de conexão'))}
   finally{setBusy(false)}
  }
  return <section className="content">
