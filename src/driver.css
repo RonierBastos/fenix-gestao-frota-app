@@ -116,3 +116,48 @@
 .driver-form .driver-tank-toggle input[type="checkbox"]:checked{background:#209f64;border-color:#209f64}
 .driver-form .driver-tank-toggle input[type="checkbox"]:checked::before{transform:translateX(20px)}
 @media(max-width:370px){.driver-header{gap:7px}.driver-header-user strong{font-size:14px}.driver-header-theme{width:34px}.driver-tank-copy{flex-basis:100%}}
+
+
+/* Médias alinhadas ao painel administrativo: verde, amarelo e vermelho. */
+.driver-fuel-values strong.driver-avg-value.is-good{color:#18aa75}
+.driver-fuel-values strong.driver-avg-value.is-warning{color:#d99b32}
+.driver-fuel-values strong.driver-avg-value.is-critical{color:#e06565}
+.driver-fuel-values strong.driver-avg-value.is-neutral{color:var(--fx-muted)}
+.driver-monthly-panel{display:grid;gap:15px}
+.driver-monthly-header{display:flex;align-items:center;gap:13px;background:var(--fx-surface);
+ border:1px solid var(--fx-border);border-radius:17px;padding:16px;box-shadow:var(--fx-shadow)}
+.driver-monthly-icon{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;border-radius:14px;background:rgba(255,96,0,.12);color:var(--fx-orange)}
+.driver-monthly-header small{font-size:10px;font-weight:800;letter-spacing:1.2px;color:var(--fx-orange)}
+.driver-monthly-header h2{font-size:19px;margin:3px 0 2px;color:var(--fx-ink)}
+.driver-monthly-header p{font-size:11px;margin:0;color:var(--fx-muted);text-transform:capitalize}
+.driver-monthly-panel .driver-average-hero{margin-top:0;padding:22px 22px 18px}
+.driver-monthly-panel .driver-average-hero strong{font-size:54px;line-height:1.15;margin:4px 0 0}
+.driver-monthly-panel .driver-average-hero strong.is-good{color:#18aa75}
+.driver-monthly-panel .driver-average-hero strong.is-warning{color:#d99b32}
+.driver-monthly-panel .driver-average-hero strong.is-critical{color:#e06565}
+.driver-monthly-panel .driver-average-hero strong.is-neutral{color:var(--fx-orange)}
+.driver-fuel-name{padding:7px 11px;border-radius:8px;background:rgba(255,96,0,.09);color:var(--fx-orange);font-weight:750;font-size:12px;margin-top:16px}
+.driver-monthly-panel .driver-average-pair{margin-top:0}
+.driver-monthly-panel .driver-average-pair article{min-height:118px}
+.driver-arla-card{background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:16px;padding:18px}
+.driver-arla-card>div{display:flex;align-items:center;gap:9px;color:var(--fx-orange);font-size:13px;margin-bottom:14px}
+.driver-arla-card section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.driver-arla-card section>span{display:flex;flex-direction:column;gap:4px;border-radius:11px;padding:12px;background:var(--fx-surface-alt)}
+.driver-arla-card section b{font-size:23px;color:var(--fx-ink)}
+.driver-arla-card section small{font-size:11px;color:var(--fx-muted)}
+.driver-monthly-empty{margin:0;font-size:12px;line-height:1.5;color:var(--fx-muted);padding:14px;border:1px dashed var(--fx-border);border-radius:12px}
+.driver-year-card{background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:19px;padding:22px 16px 19px;box-shadow:var(--fx-shadow)}
+.driver-year-heading{display:flex;align-items:flex-start;justify-content:space-between;color:var(--fx-orange);gap:8px}
+.driver-year-heading span{font-size:10px;letter-spacing:1.25px;font-weight:800;color:var(--fx-orange)}
+.driver-year-heading h2{font-size:19px;margin:5px 0 0;color:var(--fx-ink)}
+.driver-year-summary{display:flex;align-items:baseline;gap:9px;margin:20px 0}
+.driver-year-summary strong{font-size:39px;letter-spacing:-1.4px;color:var(--fx-orange)}
+.driver-year-summary span{font-size:11px;color:var(--fx-muted)}
+.driver-year-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;align-items:end;height:172px}
+.driver-year-bar{display:flex;flex-direction:column;gap:8px;align-items:center;min-width:0}
+.driver-bar-track{height:140px;width:100%;display:flex;align-items:flex-end;justify-content:center;background:var(--fx-surface-alt);border-radius:6px 6px 4px 4px;overflow:hidden}
+.driver-bar-fill{width:100%;min-height:5px;background:linear-gradient(0deg,#ed5b00,#ffa44a);border-radius:6px 6px 2px 2px}
+.driver-bar-empty{width:100%;background:var(--fx-border);border-radius:3px}
+.driver-year-bar span{font-size:9px;color:var(--fx-muted);text-transform:capitalize;overflow:hidden}
+.driver-year-footnote{font-size:11px;line-height:1.5;color:var(--fx-muted);margin:20px 0 0}
+@media(max-width:380px){.driver-year-bars{gap:3px}.driver-year-bar span{font-size:8px}.driver-year-card{padding-left:12px;padding-right:12px}}
