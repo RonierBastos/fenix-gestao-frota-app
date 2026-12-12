@@ -1,0 +1,196 @@
+import React,{useEffect,useMemo,useState} from 'react';
+import {Fuel,Plus,History,BarChart3,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets} from 'lucide-react';
+import './driver.css';
+
+const fuelOptions=['Diesel S10','Diesel S500','Arla-32','Gasolina','Etanol','GNV'];
+const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'full',notes:'',correction_reason:''});
+function localNow(){const d=new Date(),p=v=>String(v).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
+function fmt(n,d=2){return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})}
+function cash(n){return Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+const recordTime=f=>f.fueling_at||f.created_at;
+const fuelUnit=t=>t==='GNV'?'m³':'L';
+function useRecords(client,user){
+ const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const reload=async()=>{
+  if(!client||!user)return;
+  const [v,f]=await Promise.all([client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),client.from('fuelings').select('*,vehicles(plate,model)').is('deleted_at',null).order('fueling_at',{ascending:false})]);
+  if(v.error||f.error)setError(v.error?.message||f.error?.message||'Não foi possível atualizar os dados.');
+  else{setError('');setVehicles(v.data||[]);setFuelings((f.data||[]).sort((a,b)=>new Date(recordTime(b))-new Date(recordTime(a))))}
+  setLoading(false);
+ };
+ useEffect(()=>{reload()},[user?.id]);
+ return {vehicles,fuelings,loading,error,reload};
+}
+function consumption(records,vehicle){
+ if(!vehicle)return {average:null,best:null,worst:null,byId:new Map(),estimated:false};
+ const groups=new Map(),byId=new Map();
+ records.filter(f=>f.vehicle_id===vehicle.id&&!['Arla-32'].includes(f.fuel_type)).forEach(f=>{
+  const key=f.fuel_type;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(f);
+ });
+ let all=[];
+ for(const [kind,values] of groups){
+  const sorted=values.slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer)||new Date(recordTime(a))-new Date(recordTime(b)));
+  const full=sorted.filter(f=>['full'].includes(f.tank_fill_status));
+  const anchors=full.length>=2?full:sorted;
+  const estimated=full.length<2;
+  for(let i=1;i<anchors.length;i++){
+   const a=Number(anchors[i-1].odometer),b=Number(anchors[i].odometer);
+   if(b<=a)continue;
+   const qty=sorted.filter(f=>Number(f.odometer)>a&&Number(f.odometer)<=b).reduce((sum,f)=>sum+Number(f.liters||0),0);
+   if(!(qty>0))continue;
+   const value=(b-a)/qty;
+   if(!Number.isFinite(value)||value<=0)continue;
+   if(vehicle.plate?.toUpperCase().replace(/[^A-Z0-9]/g,'')==='SQZ0G45'&&kind!=='GNV'&&value>15)continue;
+   if(anchors[i].exclude_from_adjusted_average)continue;
+   const interval={id:String(anchors[i].id),value,kind,unit:kind==='GNV'?'km/m³':'km/L',estimated,liters:qty,km:b-a};
+   byId.set(interval.id,interval);all.push(interval);
+  }
+ }
+ // Um combustível diferente não é comparável à média km/L.
+ const common=all.filter(x=>x.unit==='km/L');
+ return {average:common.length?common.reduce((sum,x)=>sum+x.km,0)/common.reduce((sum,x)=>sum+x.liters,0):null,
+ best:common.length?Math.max(...common.map(x=>x.value)):null,
+ worst:common.length?Math.min(...common.map(x=>x.value)):null,
+ estimated:common.some(x=>x.estimated),byId};
+}
+const initialTab='history';
+export default function DriverWorkspace({client,session,profile,onLogout}){
+ const {vehicles,fuelings,loading,error,reload}=useRecords(client,session?.user);
+ const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
+ const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
+ const canEditOnce=profile?.permissions?.edit_fueling_once===true;
+ useEffect(()=>{
+  if(!canEditOnce||!session?.user?.id)return;
+  client.rpc('fenix_driver_used_fueling_edits').then(({data})=>setUsedEdits(new Set((data||[]).map(String))));
+ },[canEditOnce,session?.user?.id]);
+ const selected=vehicles.find(v=>v.id===vehicleId);
+ const shown=useMemo(()=>fuelings.filter(f=>vehicleId==='all'||f.vehicle_id===vehicleId),[fuelings,vehicleId]);
+ const meters=useMemo(()=>consumption(fuelings,selected),[fuelings,selected]);
+ const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
+ const startNew=()=>{const f=fresh();if(vehicleId!=='all'){f.vehicle_id=vehicleId;f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';}setForm(f);setEditRecord(null);setReceipt(null);setOdometerPhoto(null);setMessage('');setFormOpen(true)};
+ const startEdit=f=>{
+  if(f.created_by!==session.user.id||!canEditOnce||usedEdits.has(String(f.id)))return;
+  setEditRecord(f);setReceipt(null);setOdometerPhoto(null);setMessage('');
+  setForm({vehicle_id:f.vehicle_id,fuel_type:f.fuel_type,fueling_at:localDateTime(recordTime(f)),station:f.station||'',odometer:String(f.odometer),liters:String(f.liters),unit_price:String(f.unit_price||Number(f.total_amount)/Number(f.liters)),total_amount:String(f.total_amount),tank_fill_status:f.tank_fill_status||'partial',notes:f.notes||'',correction_reason:''});
+  setFormOpen(true);
+ };
+ const change=(key,value)=>setForm(f=>({...f,[key]:value,...(key==='liters'||key==='unit_price'?{total_amount:(Number(key==='liters'?value:f.liters)*Number(key==='unit_price'?value:f.unit_price)||0).toFixed(2)}:{})}));
+ const save=async(e)=>{
+  e.preventDefault();setMessage('');
+  const count=Number(form.liters),unit=Number(form.unit_price),total=Number(form.total_amount);
+  if(!form.vehicle_id||!Number.isFinite(count)||count<=0||!Number.isFinite(unit)||unit<=0||!Number.isFinite(total)||total<0||!Number.isFinite(Number(form.odometer))||Number(form.odometer)<0||!form.fueling_at){setMessage('Confira veículo, quilometragem, quantidade, preço e data.');return}
+  if(!editRecord&&(!receipt||!odometerPhoto)){setMessage('Anexe a foto do comprovante e a foto do hodômetro.');return}
+  if(editRecord&&form.correction_reason.trim().length<5){setMessage('Informe o motivo da correção (mínimo 5 caracteres).');return}
+  for(const file of [receipt,odometerPhoto])if(file&&(!file.type.startsWith('image/')||file.size>5*1024*1024)){setMessage('As fotos devem ser imagens de até 5 MB.');return}
+  setBusy(true);let uploaded=[];
+  try{
+   const upload=async(file,label)=>{
+    if(!file)return null;
+    const path=session.user.id+'/'+Date.now()+'-'+crypto.randomUUID()+'-'+label+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+    const {error}=await client.storage.from('abastecimentos').upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});
+    if(error)throw new Error('Falha ao enviar foto: '+error.message);
+    uploaded.push(path);return path;
+   };
+   const receiptPath=await upload(receipt,'comprovante'),odoPath=await upload(odometerPhoto,'hodometro');
+   const payload={vehicle_id:form.vehicle_id,odometer:Number(form.odometer),liters:count,unit_price:unit,total_amount:total,
+    fueling_at:new Date(form.fueling_at).toISOString(),fuel_type:form.fuel_type,station:form.station.trim(),tank_fill_status:form.tank_fill_status,
+    full_tank:form.tank_fill_status==='full',notes:form.notes.trim()};
+   if(receiptPath)payload.receipt_photo_path=receiptPath;
+   if(odoPath)payload.odometer_photo_path=odoPath;
+   if(editRecord){
+    payload.correction_reason=form.correction_reason.trim();
+    const {data,error}=await client.from('fuelings').update(payload).eq('id',editRecord.id).is('deleted_at',null).select('id').maybeSingle();
+    if(error||!data)throw new Error(error?.message||'Correção não autorizada.');
+    setUsedEdits(old=>new Set([...old,String(editRecord.id)]));
+   }else{
+    payload.created_by=session.user.id;
+    const {error}=await client.from('fuelings').insert(payload);
+    if(error)throw new Error(error.message);
+   }
+   setFormOpen(false);setMessage(editRecord?'Correção registrada!':'Abastecimento salvo com sucesso!');setTab('history');await reload();
+  }catch(ex){
+   if(uploaded.length)await client.storage.from('abastecimentos').remove(uploaded);
+   setMessage(ex?.message||'Não foi possível salvar o abastecimento.');
+  }finally{setBusy(false)}
+ };
+ const name=(profile?.full_name||'Motorista').trim().split(' ')[0];
+ return <div className="driver-root">
+  <div className="driver-app">
+   <header className="driver-header">
+    <div className="driver-header-mark"><Truck size={23}/></div>
+    <div className="driver-header-user"><span>Olá, {name} 👋</span><strong>Fênix Auto Socorro</strong></div>
+    <button className="driver-header-logout" onClick={onLogout} title="Sair"><LogOut size={20}/></button>
+   </header>
+   {!formOpen?<main className="driver-body">
+    <div className="driver-welcome">
+     <div className="driver-title-overline">MINHA OPERAÇÃO</div>
+     <h1>{tab==='history'?'Abastecimentos':tab==='averages'?'Médias de consumo':'Minha conta'}</h1>
+     {tab!=='account'&&<p>Registre e consulte os abastecimentos com facilidade.</p>}
+    </div>
+    {(tab==='history'||tab==='averages')&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
+      <option value="all">Todos os veículos</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
+     </select><ChevronRight size={18}/></label>}
+    {message&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
+    {error&&<div className="driver-flash is-error">{error}</div>}
+    {tab==='history'&&<>
+     <div className="driver-section-title"><strong>Histórico</strong><span>{shown.length} registros</span><button onClick={reload} title="Atualizar"><RefreshCw size={17}/></button></div>
+     {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Toque em + para registrar o primeiro.</p></div>:
+     <div className="driver-history-list">{shown.map(f=>{
+       const v=vehicles.find(v=>v.id===f.vehicle_id),avg=vehicleId==='all'?consumption(fuelings,v).byId.get(String(f.id)):meters.byId.get(String(f.id));
+       const editable=canEditOnce&&f.created_by===session.user.id&&!usedEdits.has(String(f.id));
+       return <article className="driver-fuel-card" key={f.id}>
+        <div className="driver-fuel-top"><span className="driver-fuel-icon"><Fuel size={22}/></span><div><strong>{v?.plate||f.vehicles?.plate||'Veículo'}</strong><small>{f.station||'Posto não informado'}</small><em>{f.fuel_type}</em></div><time>{formattedDate(f)}</time></div>
+        <div className="driver-dashline"/>
+        <div className="driver-fuel-values">
+         <div><span><CalendarDays size={15}/> Data</span><strong>{formattedDate(f,true)}</strong></div>
+         <div><span>Valor total</span><strong>{cash(f.total_amount)}</strong></div>
+         <div><span><Droplets size={15}/> Quantidade</span><strong>{fmt(f.liters,2)} {fuelUnit(f.fuel_type)}</strong></div>
+         <div><span>Preço/{fuelUnit(f.fuel_type)}</span><strong>{cash(f.unit_price||Number(f.total_amount)/Number(f.liters))}</strong></div>
+         <div><span><Gauge size={15}/> Hodômetro</span><strong>{Number(f.odometer).toLocaleString('pt-BR')} km</strong></div>
+         <div><span>Média</span><strong className={avg?'driver-average-highlight':''}>{avg?fmt(avg.value)+' '+avg.unit:'—'}</strong></div>
+        </div>
+        {editable&&<button className="driver-edit-entry" onClick={()=>startEdit(f)}><Pencil size={14}/> Corrigir este registro (1 vez)</button>}
+       </article>
+      })}</div>}
+    </>}
+    {tab==='averages'&&<section className="driver-metrics">
+      {vehicleId==='all'?<div className="driver-empty"><Gauge size={30}/><strong>Escolha um caminhão</strong><p>As médias são calculadas separadamente por veículo e combustível.</p></div>:
+       <><div className="driver-average-hero"><span><Gauge size={19}/> MÉDIA GERAL</span><strong>{meters.average==null?'—':fmt(meters.average)}</strong><small>km/L</small></div>
+       <div className="driver-average-pair"><article className="best"><span>Melhor média</span><strong>{meters.best==null?'—':fmt(meters.best)}</strong><small>km/L</small></article><article className="worst"><span>Pior média</span><strong>{meters.worst==null?'—':fmt(meters.worst)}</strong><small>km/L</small></article></div>
+       <p className="driver-average-note">{meters.average==null?'Ainda não existem intervalos suficientes para calcular o consumo.':meters.estimated?'Alguns intervalos são estimados porque não há dois tanques cheios confirmados.':'Valores calculados com intervalos de abastecimento disponíveis.'} GNV e Arla-32 não são misturados à média em km/L.</p></>}
+    </section>}
+    {tab==='account'&&<section className="driver-account"><div className="driver-account-avatar"><UserRound size={30}/></div><h2>{profile?.full_name||'Motorista'}</h2><p>Motorista · Fênix Auto Socorro</p><div className="driver-account-field">E-mail<strong>{session?.user?.email||'—'}</strong></div><div className="driver-account-field">Telefone<strong>{profile?.phone||'Não informado'}</strong></div><button className="driver-account-exit" onClick={onLogout}><LogOut size={17}/> Sair da conta</button></section>}
+   </main>:<main className="driver-body driver-form-screen">
+    <button className="driver-back" onClick={()=>!busy&&setFormOpen(false)}><ChevronLeft size={21}/> Voltar</button>
+    <h1>{editRecord?'Corrigir abastecimento':'Novo abastecimento'}</h1><p className="driver-form-subtitle">Preencha os dados abaixo para salvar o registro.</p>
+    <form onSubmit={save} className="driver-form">
+     <label>Veículo *<select required value={form.vehicle_id} onChange={e=>{const v=vehicles.find(v=>v.id===e.target.value);setForm(f=>({...f,vehicle_id:e.target.value,fuel_type:fuelOptions.includes(v?.fuel)?v.fuel:f.fuel_type}))}}><option value="">Selecione o caminhão</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
+     <label>Data e hora *<input type="datetime-local" required value={form.fueling_at} onChange={e=>change('fueling_at',e.target.value)}/></label>
+     <label>Posto de combustível<input value={form.station} placeholder="Nome do posto" onChange={e=>change('station',e.target.value)}/></label>
+     <label>Combustível *<select value={form.fuel_type} onChange={e=>change('fuel_type',e.target.value)}>{fuelOptions.map(t=><option key={t}>{t}</option>)}</select></label>
+     <div className="driver-form-two"><label>Quantidade ({fuelUnit(form.fuel_type)}) *<input required inputMode="decimal" type="number" min="0.001" step="0.001" placeholder="0,00" value={form.liters} onChange={e=>change('liters',e.target.value)}/></label>
+     <label>Preço por {fuelUnit(form.fuel_type)} *<input required inputMode="decimal" type="number" min="0.0001" step="0.0001" value={form.unit_price} onChange={e=>change('unit_price',e.target.value)}/></label></div>
+     <div className="driver-form-two"><label>Valor total (R$) *<input required type="number" min="0" step="0.01" inputMode="decimal" value={form.total_amount} onChange={e=>change('total_amount',e.target.value)}/></label>
+     <label>Hodômetro (km) *<input required type="number" min="0" step="1" inputMode="numeric" value={form.odometer} onChange={e=>change('odometer',e.target.value)}/></label></div>
+     <label>Estado do tanque<select value={form.tank_fill_status} onChange={e=>change('tank_fill_status',e.target.value)}><option value="full">Cheio confirmado</option><option value="partial">Parcial confirmado</option><option value="unknown">Não informado</option></select></label>
+     <label>Observações<textarea rows="2" placeholder="Opcional" value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
+     {editRecord&&<label>Motivo da correção *<textarea rows="2" minLength={5} required value={form.correction_reason} onChange={e=>change('correction_reason',e.target.value)} placeholder="Explique o que foi corrigido"/></label>}
+     <div className="driver-photo-row">
+      <label className="driver-upload"><Camera size={23}/><strong>{receipt?'Comprovante anexado':'Foto do comprovante'+(editRecord?' (opcional)':' *')}</strong><small>{receipt?.name||'Toque para enviar'}</small><input type="file" accept="image/*" onChange={e=>setReceipt(e.target.files?.[0]||null)}/></label>
+      <label className="driver-upload"><Gauge size={23}/><strong>{odometerPhoto?'Hodômetro anexado':'Foto do hodômetro'+(editRecord?' (opcional)':' *')}</strong><small>{odometerPhoto?.name||'Toque para enviar'}</small><input type="file" accept="image/*" onChange={e=>setOdometerPhoto(e.target.files?.[0]||null)}/></label>
+     </div>
+     {message&&<div className="driver-flash is-error" role="alert"><AlertCircle size={17}/>{message}</div>}
+     <button className="driver-save" disabled={busy}><Check size={19}/>{busy?'Salvando…':editRecord?'Salvar correção':'Salvar abastecimento'}</button>
+    </form>
+   </main>}
+   {!formOpen&&<><nav className="driver-bottom" aria-label="Menu do motorista">
+     <button className={tab==='history'?'selected':''} onClick={()=>setTab('history')}><History size={21}/><span>Histórico</span></button>
+     <button className={tab==='averages'?'selected':''} onClick={()=>setTab('averages')}><BarChart3 size={21}/><span>Médias</span></button>
+     <button className={tab==='account'?'selected':''} onClick={()=>setTab('account')}><UserRound size={21}/><span>Perfil</span></button>
+    </nav><button className="driver-fab" onClick={startNew} aria-label="Novo abastecimento"><Plus size={28}/></button></>}
+  </div>
+ </div>;
+}
+function localDateTime(value){const d=new Date(value),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
