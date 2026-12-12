@@ -1662,3 +1662,17 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
 .fenix-edit-tank-legacy input{accent-color:var(--fx-orange)}
 .fenix-edit-tank-status .muted{font-size:11px;margin:10px 0 0}
 @media(max-width:520px){.fenix-edit-tank-choices{grid-template-columns:1fr}.fenix-edit-tank-choices label{justify-content:flex-start}}
+
+
+/* Equipe: consultas recolhíveis e paginação compacta */
+.fenix-team-list{margin-top:22px;padding-top:18px;border-top:1px solid var(--fx-border)}
+.fenix-team-list-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.fenix-team-list-heading h3{margin:0 0 5px;font-size:17px;color:var(--fx-ink)}
+.fenix-team-list-heading p{margin:0;font-size:12px;line-height:1.5}
+.fenix-team-list-heading button{white-space:nowrap}
+.fenix-team-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 0 4px;color:var(--fx-muted)}
+.fenix-team-pagination small{font-size:12px}
+.fenix-team-pagination>div{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.fenix-team-pagination>div span{font-size:12px;color:var(--fx-ink)}
+.fenix-team-pagination button:disabled{opacity:.42;cursor:not-allowed}
+@media(max-width:560px){.fenix-team-list-heading{align-items:flex-start}.fenix-team-list-heading button{width:100%}.fenix-team-pagination{justify-content:center;text-align:center}}
