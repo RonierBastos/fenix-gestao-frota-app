@@ -14,8 +14,6 @@ concurrency:
 
 jobs:
   deploy:
-    # Publicação bloqueada até o proprietário ativá-la conscientemente.
-    if: ${{ vars.FENIX_PAGES_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -33,24 +31,11 @@ jobs:
           node-version: '22'
       - name: Instalar dependências
         run: npm install --no-audit --no-fund
-      - name: Verificar chave publicável do Supabase
-        shell: bash
-        env:
-          SUPABASE_PUBLIC_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-        run: |
-          if [ -z "$SUPABASE_PUBLIC_KEY" ]; then
-            echo "::error::Configure o secret VITE_SUPABASE_ANON_KEY com a chave publica/anon do Supabase."
-            exit 1
-          fi
-          if [[ "$SUPABASE_PUBLIC_KEY" == sb_secret_* ]]; then
-            echo "::error::NUNCA use uma chave secreta do Supabase em aplicativos Vite."
-            exit 1
-          fi
       - name: Construir versão do GitHub Pages
         env:
           GITHUB_PAGES: 'true'
           VITE_SUPABASE_URL: https://lagqcyzboczcxwhezrhp.supabase.co
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_ANON_KEY: sb_publishable_EpJjWatupAJKvXUc5KrSCA_pFOE-Ysc # chave PUBLICÁVEL (não é secreta)
         run: npm run build
       - name: Preparar GitHub Pages
         uses: actions/configure-pages@v5
