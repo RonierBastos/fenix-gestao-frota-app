@@ -1980,6 +1980,31 @@ function App(){
        <label>Veículo *<select required value={editFuelingForm.vehicle_id} onChange={e=>setEditFuelingForm({...editFuelingForm,vehicle_id:e.target.value})}>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
        <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={editFuelingForm.odometer} onChange={e=>setEditFuelingForm({...editFuelingForm,odometer:e.target.value})}/></label>
        <label>Combustível *<select required value={editFuelingForm.fuel_type} onChange={e=>setEditFuelingForm({...editFuelingForm,fuel_type:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label>
+       <fieldset className="full fenix-edit-tank-status">
+         <legend>Tanque após abastecimento</legend>
+         <div className="fenix-edit-tank-choices">
+           {[
+             ['full','Tanque cheio'],
+             ['partial','Tanque parcial'],
+             ['unknown','Não informado']
+           ].map(([value,label])=><label key={value} className={editFuelingForm.tank_fill_status===value?'selected':''}>
+             <input type="radio" name="edit-tank-status" value={value}
+               checked={editFuelingForm.tank_fill_status===value}
+               onChange={()=>setEditFuelingForm(prev=>({...prev,tank_fill_status:value,full_tank:value==='full'}))}/>
+             <span>{label}</span>
+           </label>)}
+         </div>
+         {['assumed_full','assumed_partial'].includes(editFuelingForm.tank_fill_status)&&
+           <p className="muted">Este registro veio do histórico como {editFuelingForm.tank_fill_status==='assumed_full'?'cheio presumido':'parcial presumido'}. Se não houve confirmação, mantenha a indicação presumida abaixo.</p>}
+         <label className="fenix-edit-tank-legacy">
+           <input type="checkbox" checked={['assumed_full','assumed_partial'].includes(editFuelingForm.tank_fill_status)}
+             onChange={e=>setEditFuelingForm(prev=>{
+               const next=e.target.checked?(prev.tank_fill_status==='full'||prev.tank_fill_status==='assumed_full'?'assumed_full':'assumed_partial'):(prev.tank_fill_status==='assumed_full'?'full':'partial');
+               return {...prev,tank_fill_status:next,full_tank:['full','assumed_full'].includes(next)};
+             })}/>
+           Manter classificação presumida (dados históricos sem confirmação)
+         </label>
+       </fieldset>
        <label>{editFuelingForm.fuel_type==='GNV'?'Quantidade (m³) *':'Quantidade (litros) *'}<input type="number" min="0.001" step="0.001" required value={editFuelingForm.liters} onChange={e=>changeEditQuantity(e.target.value)}/></label>
        <label>{editFuelingForm.fuel_type==='GNV'?'Preço por m³ (R$) *':'Preço por litro (R$) *'}<input type="number" min="0.0001" step="0.0001" required value={editFuelingForm.unit_price} onChange={e=>changeEditPrice(e.target.value)}/></label>
        <label>Valor total (R$) *<input type="number" min="0" step="0.01" required value={editFuelingForm.total_amount} onChange={e=>setEditFuelingForm({...editFuelingForm,total_amount:e.target.value})}/></label>
@@ -1988,7 +2013,7 @@ function App(){
        <label>Substituir comprovante (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementReceipt(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small>{editingFueling.receipt_photo_path&&<button type="button" className="secondary fenix-edit-current-photo" disabled={photoLoading||busy} onClick={()=>openFuelingPhoto(editingFueling.receipt_photo_path,'Comprovante atual')}>Conferir foto atual</button>}</label>
        <label>Substituir foto do hodômetro (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementOdometer(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small>{editingFueling.odometer_photo_path&&<button type="button" className="secondary fenix-edit-current-photo" disabled={photoLoading||busy} onClick={()=>openFuelingPhoto(editingFueling.odometer_photo_path,'Hodômetro atual')}>Conferir foto atual</button>}</label>
        <label className="full">Observações<textarea rows="2" value={editFuelingForm.notes} onChange={e=>setEditFuelingForm({...editFuelingForm,notes:e.target.value})}/></label>
-       <label className="full">Estado do tanque <select value={editFuelingForm.tank_fill_status} onChange={e=>setEditFuelingForm({...editFuelingForm,tank_fill_status:e.target.value,full_tank:['full','assumed_full'].includes(e.target.value)})}><option value="unknown">Não informado</option><option value="full">Cheio (confirmado)</option><option value="partial">Parcial (confirmado)</option><option value="assumed_full">Cheio presumido (histórico)</option><option value="assumed_partial">Parcial presumido (histórico)</option></select><small>O sistema antigo não confirmava tanque cheio ou parcial. Presumido não significa comprovado.</small></label>
+
        <label className="full">Motivo da correção *<textarea required minLength={5} rows="2" value={editFuelingForm.correction_reason} onChange={e=>setEditFuelingForm({...editFuelingForm,correction_reason:e.target.value})} placeholder="Ex.: Motorista informou a quilometragem incorreta"/></label>
        <div className="form-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>setEditingFueling(null)}>Cancelar</button><button type="submit" className="primary" disabled={busy}>{busy?'Salvando…':'Salvar correção'}</button></div>
      </form>
