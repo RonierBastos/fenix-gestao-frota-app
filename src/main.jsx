@@ -59,6 +59,11 @@ function localDateTimeInput(value){
   const p=n=>String(n).padStart(2,'0');
   return `${date.getFullYear()}-${p(date.getMonth()+1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
 }
+function formatFuelPrice(value,unit='L'){
+  return Number(value).toLocaleString('pt-BR',{
+    style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:4
+  })+'/'+unit;
+}
 function fuelingUnitPrice(record){
   const stored=Number(record.unit_price);
   if(record.unit_price!==null&&record.unit_price!==undefined&&Number.isFinite(stored))return stored;
@@ -1066,7 +1071,7 @@ function App(){
     <section className="panel fenix-fuelings-overview" aria-label="Resumo e filtros dos abastecimentos">
       <div className="panel-heading fenix-fuelings-section-heading">
         <div><p className="eyebrow">VISÃO GERAL</p><h2>Resumo dos abastecimentos</h2>
-          <p>Selecione o veículo ou o período para consultar os resultados e o histórico.</p></div>
+          <p>Filtre por veículo, combustível ou período para analisar gastos, volumes e histórico.</p></div>
         <button type="button" className="secondary" onClick={loadFuelings}>
           <FileText size={16}/> Atualizar dados
         </button>
@@ -1078,13 +1083,19 @@ function App(){
             {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
           </select>
         </label>
+        <label>Combustível
+          <select value={historyFuelFilter} onChange={e=>setHistoryFuelFilter(e.target.value)}>
+            <option value="Todos">Todos os combustíveis</option>
+            {historyFuelTypes.map(type=><option key={type} value={type}>{type}</option>)}
+          </select>
+        </label>
         <label>Data inicial
           <input type="date" value={historyStartDate} onChange={e=>setHistoryStartDate(e.target.value)}/>
         </label>
         <label>Data final
           <input type="date" value={historyEndDate} onChange={e=>setHistoryEndDate(e.target.value)}/>
         </label>
-        <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter('Todos');setHistoryStartDate('');setHistoryEndDate('')}}>Limpar filtros</button>
+        <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter('Todos');setHistoryFuelFilter('Todos');setHistoryStartDate('');setHistoryEndDate('')}}>Limpar filtros</button>
       </div>
       <div className="fenix-fuelings-kpi-grid">
         <article className="fenix-fuelings-kpi">
@@ -1105,7 +1116,113 @@ function App(){
           <strong>{new Set(filteredFuelings.map(f=>f.vehicle_id)).size}</strong>
           <span>Caminhões com lançamentos no período</span>
         </article>
+        <article className="fenix-fuelings-kpi">
+          <span className="fenix-fuelings-kpi-icon"><Fuel size={21}/></span>
+          <small>Volume abastecido</small>
+          <strong>{volumeSummary.liters.toLocaleString('pt-BR',{maximumFractionDigits:3})} <span className="fenix-fuelings-unit">L</span></strong>
+          <span>{volumeSummary.cubicMeters>0
+            ?volumeSummary.cubicMeters.toLocaleString('pt-BR',{maximumFractionDigits:3})+' m³ de GNV contabilizados separadamente'
+            :'Diesel, Arla e outros líquidos registrados no filtro'}</span>
+        </article>
       </div>
+    </section>
+
+
+    <section className="panel fenix-fuelings-pricing" aria-label="Análise de preços por tipo de combustível">
+      <div className="panel-heading fenix-fuelings-section-heading fenix-fuelings-price-heading">
+        <div><p className="eyebrow">PREÇOS E ECONOMIA</p><h2>Análise do preço do combustível</h2>
+          <p>Compare preços de <b>um combustível de cada vez</b>, respeitando o veículo e o período selecionados.</p>
+        </div>
+        {historyFuelFilter==='Todos'&&<label className="fenix-pricing-fuel-picker">
+          Combustível para comparar
+          <select value={selectedPriceFuel} onChange={e=>setPriceAnalysisFuel(e.target.value)}>
+            {historyFuelTypes.map(type=><option key={type} value={type}>{type}</option>)}
+          </select>
+        </label>}
+        {historyFuelFilter!=='Todos'&&<span className="fenix-pricing-fuel-selected">
+          <Fuel size={15}/> {historyFuelFilter}
+        </span>}
+      </div>
+      <div className="fenix-fuelings-price-grid">
+        <article className="fenix-fuelings-price-card is-average">
+          <div className="fenix-fuelings-price-title"><span>Preço médio ponderado</span><Fuel size={20}/></div>
+          <strong>{pricingSummary.weightedPrice===null?'—':formatFuelPrice(pricingSummary.weightedPrice,pricingSummary.unit)}</strong>
+          <small>{pricingSummary.count} abastecimento(s) · {pricingSummary.totalLiters.toLocaleString('pt-BR',{maximumFractionDigits:3})} {pricingSummary.unit}</small>
+        </article>
+        <article className="fenix-fuelings-price-card is-min">
+          <div className="fenix-fuelings-price-title"><span>Menor preço registrado</span><CheckCircle2 size={20}/></div>
+          <strong>{pricingSummary.min?formatFuelPrice(fuelingUnitPrice(pricingSummary.min),pricingSummary.unit):'—'}</strong>
+          {pricingSummary.min?<small>
+            {pricingSummary.min.station?.trim()||'Posto não informado'} · {new Date(fuelingTime(pricingSummary.min)).toLocaleDateString('pt-BR')}
+            <br/>{pricingSummary.min.vehicles?.plate||vehicles.find(v=>v.id===pricingSummary.min.vehicle_id)?.plate||'Veículo'}
+          </small>:<small>Sem abastecimentos para comparar.</small>}
+        </article>
+        <article className="fenix-fuelings-price-card is-max">
+          <div className="fenix-fuelings-price-title"><span>Maior preço registrado</span><AlertTriangle size={20}/></div>
+          <strong>{pricingSummary.max?formatFuelPrice(fuelingUnitPrice(pricingSummary.max),pricingSummary.unit):'—'}</strong>
+          {pricingSummary.max?<small>
+            {pricingSummary.max.station?.trim()||'Posto não informado'} · {new Date(fuelingTime(pricingSummary.max)).toLocaleDateString('pt-BR')}
+            <br/>{pricingSummary.max.vehicles?.plate||vehicles.find(v=>v.id===pricingSummary.max.vehicle_id)?.plate||'Veículo'}
+          </small>:<small>Sem abastecimentos para comparar.</small>}
+        </article>
+      </div>
+      <p className="fenix-fuelings-price-footnote">
+        <CheckCircle2 size={15}/> Preço médio = soma dos valores pagos ÷ soma dos {pricingSummary.unit==='L'?'litros':'metros cúbicos'} abastecidos.
+        Os extremos mostram preços unitários registrados. Diesel, Arla e GNV nunca são misturados nesta análise.
+      </p>
+
+      <details className="fenix-fuelings-extra-analysis">
+        <summary><span><FileText size={18}/> Ver comparativo de postos e evolução mensal dos gastos</span>
+          <span className="fenix-fuelings-disclosure-hint">Abrir análise</span>
+        </summary>
+        <div className="fenix-fuelings-extra-content">
+          <div className="fenix-fuelings-extra-block">
+            <h3>Comparativo de postos · {selectedPriceFuel||'Sem combustível'}</h3>
+            <p>Preços médios ponderados de cada posto para o combustível selecionado; valores históricos, não cotações atuais.</p>
+            {pricingSummary.stations.length===0?
+              <div className="empty">Nenhum abastecimento com preço válido para este combustível e período.</div>:
+              <div className="table-wrap fenix-fuelings-stations-wrap">
+                <table className="fenix-fuelings-stations-table">
+                  <thead><tr><th>Posto / origem</th><th>Abastecimentos</th><th>Volume</th><th>Total pago</th><th>Preço médio</th></tr></thead>
+                  <tbody>{pricingSummary.stations.map(station=><tr key={station.key}>
+                    <td><b>{station.name}</b></td>
+                    <td>{station.count}</td>
+                    <td>{station.liters.toLocaleString('pt-BR',{maximumFractionDigits:3})} {pricingSummary.unit}</td>
+                    <td>{station.cost.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td>
+                    <td><b>{formatFuelPrice(station.weightedPrice,pricingSummary.unit)}</b></td>
+                  </tr>)}</tbody>
+                </table>
+              </div>}
+            {pricingSummary.stations.length===1&&<div className="fenix-fuelings-station-caution">
+              <AlertTriangle size={17}/>
+              <span>Há apenas um posto/origem nos registros filtrados (<b>{pricingSummary.stations[0].name}</b>).
+              Ainda não é possível comparar preços entre postos diferentes.</span>
+            </div>}
+            {pricingSummary.stations.length>1&&<div className="fenix-fuelings-station-caution">
+              <CheckCircle2 size={17}/>
+              <span>Diferença entre as médias registradas: <b>
+                {formatFuelPrice(pricingSummary.stations[pricingSummary.stations.length-1].weightedPrice-
+                  pricingSummary.stations[0].weightedPrice,pricingSummary.unit)}
+              </b>. Isso não é economia garantida: preços, datas, locais e condições de compra podem ser diferentes.</span>
+            </div>}
+          </div>
+          <div className="fenix-fuelings-extra-block">
+            <h3>Evolução mensal dos gastos</h3>
+            <p>Totais por mês, considerando os filtros de veículo e combustível selecionados acima. Datas fora do período não entram.</p>
+            {monthlyFuelSpend.length===0?
+              <div className="empty">Ainda não há abastecimentos para mostrar a evolução.</div>:
+              <div className="fenix-fuelings-monthly-bars">
+                {monthlyFuelSpend.map(month=><div className="fenix-fuelings-month-row" key={month.key}>
+                  <span>{month.label}</span>
+                  <div className="fenix-fuelings-month-track"><div style={{
+                    width:(monthlyFuelMaximum>0?month.total/monthlyFuelMaximum*100:0)+'%'
+                  }}/></div>
+                  <strong>{month.total.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
+                </div>)}
+              </div>}
+          </div>
+        </div>
+      </details>
     </section>
 
     <section className="panel fenix-fuelings-consumption" aria-label="Médias de consumo por veículo">
