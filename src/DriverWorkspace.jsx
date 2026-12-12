@@ -56,11 +56,62 @@ function consumption(records,vehicle){
  estimated:common.some(x=>x.estimated),byId};
 }
 const initialTab='history';
+const editWithinFiveDays=record=>{
+ const created=new Date(record?.created_at||'').getTime();
+ return Number.isFinite(created)&&created<=Date.now()&&Date.now()-created<5*24*60*60*1000;
+};
 export default function DriverWorkspace({client,session,profile,onLogout}){
  const {vehicles,fuelings,loading,error,reload}=useRecords(client,session?.user);
  const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[mineOnly,setMineOnly]=useState(false),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
+ const [profilePhotoPath,setProfilePhotoPath]=useState(profile?.avatar_path||null),[profilePhotoUrl,setProfilePhotoUrl]=useState('');
+ const [uploadingAvatar,setUploadingAvatar]=useState(false),[accountNotice,setAccountNotice]=useState('');
+ const [newPassword,setNewPassword]=useState(''),[repeatPassword,setRepeatPassword]=useState(''),[changingPassword,setChangingPassword]=useState(false);
  const canEditOnce=profile?.permissions?.edit_fueling_once===true;
+ useEffect(()=>{setProfilePhotoPath(profile?.avatar_path||null)},[profile?.avatar_path]);
+ useEffect(()=>{
+   let cancelled=false;
+   if(!profilePhotoPath){setProfilePhotoUrl('');return}
+   client.storage.from('fenix-avatars').createSignedUrl(profilePhotoPath,3600).then(({data,error})=>{
+     if(!cancelled)setProfilePhotoUrl(error?'':(data?.signedUrl||''));
+   });
+   return()=>{cancelled=true};
+ },[profilePhotoPath,client]);
+ async function uploadAvatar(e){
+   const file=e.target.files?.[0];
+   e.target.value='';
+   if(!file)return;
+   setAccountNotice('');
+   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>3*1024*1024){
+     setAccountNotice('Escolha uma imagem JPG, PNG ou WebP de até 3 MB.');return;
+   }
+   setUploadingAvatar(true);
+   const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+   const newPath=session.user.id+'/perfil-'+crypto.randomUUID()+'.'+ext;
+   try{
+     const {error:uploadError}=await client.storage.from('fenix-avatars').upload(newPath,file,{contentType:file.type,upsert:false});
+     if(uploadError)throw uploadError;
+     const {error:updateError}=await client.rpc('fenix_update_own_avatar',{p_path:newPath});
+     if(updateError){await client.storage.from('fenix-avatars').remove([newPath]);throw updateError}
+     setProfilePhotoPath(newPath);
+     setAccountNotice('Foto de perfil atualizada com sucesso.');
+     if(profilePhotoPath&&profilePhotoPath!==newPath)await client.storage.from('fenix-avatars').remove([profilePhotoPath]);
+   }catch(error){setAccountNotice('Não foi possível atualizar a foto: '+(error?.message||'erro desconhecido'))}
+   finally{setUploadingAvatar(false)}
+ }
+ async function changePassword(e){
+   e.preventDefault();setAccountNotice('');
+   if(newPassword.length<6){setAccountNotice('A senha precisa ter pelo menos 6 caracteres.');return}
+   if(newPassword!==repeatPassword){setAccountNotice('As senhas não conferem.');return}
+   setChangingPassword(true);
+   try{
+     const {error}=await client.auth.updateUser({password:newPassword});
+     if(error)throw error;
+     setNewPassword('');setRepeatPassword('');
+     setAccountNotice('Sua senha foi alterada. Utilize a nova senha no próximo acesso.');
+   }catch(error){setAccountNotice('Não foi possível alterar a senha: '+(error?.message||'erro desconhecido'))}
+   finally{setChangingPassword(false)}
+ }
  useEffect(()=>{
   if(!canEditOnce||!session?.user?.id)return;
   client.rpc('fenix_driver_used_fueling_edits').then(({data})=>setUsedEdits(new Set((data||[]).map(String))));
@@ -71,7 +122,7 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
  const startNew=()=>{const f=fresh();if(vehicleId!=='all'){f.vehicle_id=vehicleId;f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';}setForm(f);setEditRecord(null);setReceipt(null);setOdometerPhoto(null);setMessage('');setFormOpen(true)};
  const startEdit=f=>{
-  if(f.created_by!==session.user.id||!canEditOnce||usedEdits.has(String(f.id)))return;
+  if(f.created_by!==session.user.id||!canEditOnce||usedEdits.has(String(f.id))||!editWithinFiveDays(f)){setMessage('O prazo de 5 dias ou a edição única deste abastecimento já terminou.');return;}
   setEditRecord(f);setReceipt(null);setOdometerPhoto(null);setMessage('');
   setForm({vehicle_id:f.vehicle_id,fuel_type:f.fuel_type,fueling_at:localDateTime(recordTime(f)),station:f.station||'',odometer:String(f.odometer),liters:String(f.liters),unit_price:String(f.unit_price||Number(f.total_amount)/Number(f.liters)),total_amount:String(f.total_amount),tank_fill_status:f.tank_fill_status||'partial',notes:f.notes||'',correction_reason:''});
   setFormOpen(true);
@@ -82,6 +133,7 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
   const count=Number(form.liters),unit=Number(form.unit_price),total=Number(form.total_amount);
   if(!form.vehicle_id||!Number.isFinite(count)||count<=0||!Number.isFinite(unit)||unit<=0||!Number.isFinite(total)||total<0||!Number.isFinite(Number(form.odometer))||Number(form.odometer)<0||!form.fueling_at){setMessage('Confira veículo, quilometragem, quantidade, preço e data.');return}
   if(!editRecord&&(!receipt||!odometerPhoto)){setMessage('Anexe a foto do comprovante e a foto do hodômetro.');return}
+  if(editRecord&&!editWithinFiveDays(editRecord)){setMessage('O prazo de 5 dias para corrigir este abastecimento terminou.');return}
   if(editRecord&&form.correction_reason.trim().length<5){setMessage('Informe o motivo da correção (mínimo 5 caracteres).');return}
   for(const file of [receipt,odometerPhoto])if(file&&(!file.type.startsWith('image/')||file.size>5*1024*1024)){setMessage('As fotos devem ser imagens de até 5 MB.');return}
   setBusy(true);let uploaded=[];
@@ -145,7 +197,7 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
      {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Toque em + para registrar o primeiro.</p></div>:
      <div className="driver-history-list">{shown.map(f=>{
        const v=vehicles.find(v=>v.id===f.vehicle_id),avg=vehicleId==='all'?consumption(fuelings,v).byId.get(String(f.id)):meters.byId.get(String(f.id));
-       const editable=canEditOnce&&f.created_by===session.user.id&&!usedEdits.has(String(f.id));
+       const editable=canEditOnce&&f.created_by===session.user.id&&!usedEdits.has(String(f.id))&&editWithinFiveDays(f);
        return <article className="driver-fuel-card" key={f.id}>
         <div className="driver-fuel-top"><span className="driver-fuel-icon"><Fuel size={22}/></span><div><strong>{v?.plate||f.vehicles?.plate||'Veículo'}</strong><small>{f.station||'Posto não informado'}</small><em>{f.fuel_type}</em></div><time>{formattedDate(f)}</time></div>
         <div className="driver-dashline"/>
@@ -157,7 +209,7 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
          <div><span><Gauge size={15}/> Hodômetro</span><strong>{Number(f.odometer).toLocaleString('pt-BR')} km</strong></div>
          <div><span>Média</span><strong className={avg?'driver-average-highlight':''}>{avg?fmt(avg.value)+' '+avg.unit:'—'}</strong></div>
         </div>
-        {editable&&<button className="driver-edit-entry" onClick={()=>startEdit(f)}><Pencil size={14}/> Corrigir este registro (1 vez)</button>}
+        {editable&&<button className="driver-edit-entry" onClick={()=>startEdit(f)}><Pencil size={14}/> Corrigir (1 vez em até 5 dias)</button>}
        </article>
       })}</div>}
     </>}
@@ -167,7 +219,23 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
        <div className="driver-average-pair"><article className="best"><span>Melhor média</span><strong>{meters.best==null?'—':fmt(meters.best)}</strong><small>km/L</small></article><article className="worst"><span>Pior média</span><strong>{meters.worst==null?'—':fmt(meters.worst)}</strong><small>km/L</small></article></div>
        <p className="driver-average-note">{meters.average==null?'Ainda não existem intervalos suficientes para calcular o consumo.':meters.estimated?'Alguns intervalos são estimados porque não há dois tanques cheios confirmados.':'Valores calculados com intervalos de abastecimento disponíveis.'} GNV e Arla-32 não são misturados à média em km/L.</p></>}
     </section>}
-    {tab==='account'&&<section className="driver-account"><div className="driver-account-avatar"><UserRound size={30}/></div><h2>{profile?.full_name||'Motorista'}</h2><p>Motorista · Fênix Auto Socorro</p><div className="driver-account-field">E-mail<strong>{session?.user?.email||'—'}</strong></div><div className="driver-account-field">Telefone<strong>{profile?.phone||'Não informado'}</strong></div><button className="driver-account-exit" onClick={onLogout}><LogOut size={17}/> Sair da conta</button></section>}
+    {tab==='account'&&<section className="driver-account">
+      <div className="driver-account-avatar">{profilePhotoUrl?<img src={profilePhotoUrl} alt="Minha foto de perfil"/>:<UserRound size={30}/>}</div>
+      <h2>{profile?.full_name||'Motorista'}</h2><p>Motorista · Fênix Auto Socorro</p>
+      <label className="driver-avatar-button"><Camera size={17}/>{uploadingAvatar?'Enviando foto…':'Adicionar ou trocar foto'}
+        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingAvatar} onChange={uploadAvatar}/>
+      </label>
+      {accountNotice&&<div className="driver-flash" role="status">{accountNotice}</div>}
+      <div className="driver-account-field">E-mail<strong>{session?.user?.email||'—'}</strong></div>
+      <div className="driver-account-field">Telefone<strong>{profile?.phone||'Não informado'}</strong></div>
+      <form className="driver-password-form" onSubmit={changePassword}>
+       <h3>Alterar minha senha</h3><p>Escolha sua própria senha. Mínimo de 6 caracteres.</p>
+       <label>Nova senha<input type="password" autoComplete="new-password" minLength={6} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
+       <label>Confirmar senha<input type="password" autoComplete="new-password" minLength={6} required value={repeatPassword} onChange={e=>setRepeatPassword(e.target.value)}/></label>
+       <button type="submit" disabled={changingPassword}>{changingPassword?'Alterando…':'Salvar nova senha'}</button>
+      </form>
+      <button className="driver-account-exit" onClick={onLogout}><LogOut size={17}/> Sair da conta</button>
+     </section>}
    </main>:<main className="driver-body driver-form-screen">
     <button className="driver-back" onClick={()=>!busy&&setFormOpen(false)}><ChevronLeft size={21}/> Voltar</button>
     <h1>{editRecord?'Corrigir abastecimento':'Novo abastecimento'}</h1><p className="driver-form-subtitle">Preencha os dados abaixo para salvar o registro.</p>
