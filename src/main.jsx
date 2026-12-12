@@ -368,7 +368,8 @@ function App(){
  useEffect(()=>{
    if(!supabase||!session?.user?.id){setLiveSyncStatus('offline');return;}
    let active=true,timerToRefresh=null;
-   const syncAll=()=>{if(active){loadFuelings();loadVehicles();loadAlertSettings();}};
+   // Atualizações frequentes não devem sobrescrever parâmetros que o administrador está digitando.
+   const syncAll=()=>{if(active){loadFuelings();loadVehicles();}};
    const syncFuelings=()=>{
      if(!active)return;
      clearTimeout(timerToRefresh);
@@ -381,7 +382,7 @@ function App(){
      .subscribe(status=>{
        if(!active)return;
        setLiveSyncStatus(status==='SUBSCRIBED'?'live':'reconnecting');
-       if(status==='SUBSCRIBED')syncAll();
+       if(status==='SUBSCRIBED'){syncAll();loadAlertSettings();}
      });
    const fallback=setInterval(syncAll,30000);
    const visibility=()=>{if(!document.hidden)syncAll();};
