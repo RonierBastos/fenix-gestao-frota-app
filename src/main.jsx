@@ -71,6 +71,20 @@ function totalFromQuantityAndPrice(quantity,price){
   const q=Number(quantity),p=Number(price);
   return Number.isFinite(q)&&Number.isFinite(p)&&q>0&&p>=0 ? (Math.round((q*p+Number.EPSILON)*100)/100).toFixed(2) : null;
 }
+function playLiveFuelingSound(context){
+ if(!context||context.state!=='running')return;
+ const start=context.currentTime;
+ for(const [index,frequency] of [[0,740],[1,940]]){
+   const oscillator=context.createOscillator(),gain=context.createGain();
+   const at=start+index*0.23;
+   oscillator.type='sine';oscillator.frequency.value=frequency;
+   gain.gain.setValueAtTime(.0001,at);
+   gain.gain.exponentialRampToValueAtTime(.095,at+.025);
+   gain.gain.exponentialRampToValueAtTime(.0001,at+.20);
+   oscillator.connect(gain);gain.connect(context.destination);
+   oscillator.start(at);oscillator.stop(at+.21);
+ }
+}
 function App(){
  const [theme,setTheme]=useState(()=>{
    try{return localStorage.getItem('fenix_theme')==='dark'?'dark':'light'}catch{return 'light'}
@@ -93,6 +107,14 @@ function App(){
   const [alertLoadError,setAlertLoadError]=useState('');
   const [alertVehicleFilter,setAlertVehicleFilter]=useState('Todos');
   const [alertCategory,setAlertCategory]=useState('abastecimentos');
+  const [liveSyncStatus,setLiveSyncStatus]=useState('connecting');
+  const [liveSoundEnabled,setLiveSoundEnabled]=useState(false);
+  const [liveAlertNotice,setLiveAlertNotice]=useState(null);
+  const [newFuelingRevision,setNewFuelingRevision]=useState(0);
+  const audioContextRef=useRef(null);
+  const knownFuelingIdsRef=useRef(null);
+  const pendingFuelingIdsRef=useRef(new Set());
+  const fuelingLoadSerialRef=useRef(0);
   const [editingFueling,setEditingFueling]=useState(null);
   const [editFuelingForm,setEditFuelingForm]=useState(null);
   const [replacementReceipt,setReplacementReceipt]=useState(null);
@@ -187,8 +209,34 @@ function App(){
    setAlertDrafts(old=>({...old,[vehicle.id]:{min:String(data.min_km_l),max:String(data.max_km_l)}}));
    notify('Limites de '+vehicle.plate+' atualizados. Alertas recalculados sem modificar os abastecimentos.');
  }
- async function loadVehicles(){if(!supabase||!session)return;const {data,error}=await supabase.from('vehicles').select('*').order('plate');if(error){notify('Não foi possível carregar veículos: '+error.message);return}setVehicles(data||[])}
-  async function loadFuelings(){if(!supabase||!session)return;const {data,error}=await supabase.from('fuelings').select('*, vehicles(plate, model)').is('deleted_at',null).order('created_at',{ascending:false});if(error){notify('Não foi possível carregar abastecimentos: '+error.message);return}setFuelings((data||[]).slice().sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))))}
+ async function loadVehicles(){
+   if(!supabase||!session)return;
+   const {data,error}=await supabase.from('vehicles').select('*').order('plate');
+   if(error){console.warn('Atualização dos veículos:',error.message);return;}
+   setVehicles(data||[]);
+ }
+ async function loadFuelings(){
+   if(!supabase||!session)return;
+   const serial=++fuelingLoadSerialRef.current;
+   const {data,error}=await supabase.from('fuelings')
+     .select('*, vehicles(plate, model)').is('deleted_at',null).order('created_at',{ascending:false});
+   if(serial!==fuelingLoadSerialRef.current)return;
+   if(error){console.warn('Atualização dos abastecimentos:',error.message);return;}
+   const records=(data||[]).slice().sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a)));
+   const currentIds=new Set(records.map(record=>String(record.id)));
+   if(knownFuelingIdsRef.current===null){
+     // Histórico anterior não dispara som nem aviso ao abrir o sistema.
+     knownFuelingIdsRef.current=currentIds;
+   }else{
+     const added=records.filter(record=>!knownFuelingIdsRef.current.has(String(record.id)));
+     knownFuelingIdsRef.current=currentIds;
+     if(added.length){
+       for(const record of added)pendingFuelingIdsRef.current.add(String(record.id));
+       setNewFuelingRevision(version=>version+1);
+     }
+   }
+   setFuelings(records);
+ }
   // O KM atual é calculado a partir do abastecimento mais recente, não do cadastro do veículo.
   // Isso inclui registros antigos, novas inclusões e correções; registros excluídos não contam.
   const currentKmByVehicle=useMemo(()=>{
@@ -314,9 +362,96 @@ function App(){
     }
     return results.filter(r=>(historyVehicleFilter==='Todos'||r.vehicleId===historyVehicleFilter)&&r.average!==null&&Number.isFinite(r.average)&&r.intervals>0);
   },[fuelings,vehicles,historyVehicleFilter]);
+
+ // Escuta as mudanças de outros usuários pelo Supabase. Se a conexão oscilar,
+ // a verificação periódica e a volta à aba recuperam os dados sem F5.
+ useEffect(()=>{
+   if(!supabase||!session?.user?.id){setLiveSyncStatus('offline');return;}
+   let active=true,timerToRefresh=null;
+   const syncAll=()=>{if(active){loadFuelings();loadVehicles();loadAlertSettings();}};
+   const syncFuelings=()=>{
+     if(!active)return;
+     clearTimeout(timerToRefresh);
+     timerToRefresh=setTimeout(()=>{if(active)loadFuelings();},180);
+   };
+   const channel=supabase.channel('fenix-monitor-'+session.user.id)
+     .on('postgres_changes',{event:'*',schema:'public',table:'fuelings'},syncFuelings)
+     .on('postgres_changes',{event:'*',schema:'public',table:'vehicles'},()=>{if(active)loadVehicles();})
+     .on('postgres_changes',{event:'*',schema:'public',table:'fenix_fuel_alert_settings'},()=>{if(active)loadAlertSettings();})
+     .subscribe(status=>{
+       if(!active)return;
+       setLiveSyncStatus(status==='SUBSCRIBED'?'live':'reconnecting');
+       if(status==='SUBSCRIBED')syncAll();
+     });
+   const fallback=setInterval(syncAll,30000);
+   const visibility=()=>{if(!document.hidden)syncAll();};
+   document.addEventListener('visibilitychange',visibility);
+   return ()=>{
+     active=false;clearTimeout(timerToRefresh);clearInterval(fallback);
+     document.removeEventListener('visibilitychange',visibility);
+     supabase.removeChannel(channel);
+   };
+ },[session?.user?.id]);
+
+ // Notificar apenas novos registros com divergência; limites antigos ou alterações
+ // administrativas não devem disparar uma enxurrada de avisos históricos.
+ useEffect(()=>{
+   if(!session?.user?.id||pendingFuelingIdsRef.current.size===0||!vehicles.length)return;
+   const pending=new Set(pendingFuelingIdsRef.current);
+   const newAlerts=alertEvents.filter(event=>pending.has(String(event.id)));
+   pendingFuelingIdsRef.current.clear();
+   if(newAlerts.length===0)return;
+   const first=newAlerts[0];
+   const summary=newAlerts.length===1
+     ? first.plate+' · '+first.title
+     : newAlerts.length+' divergências identificadas em novos abastecimentos';
+   setLiveAlertNotice({text:summary,id:Date.now()});
+   if(!liveSoundEnabled)return;
+   try{
+     const context=audioContextRef.current;
+     if(context){
+       if(context.state==='running')playLiveFuelingSound(context);
+       else context.resume().then(()=>playLiveFuelingSound(context)).catch(()=>{});
+     }
+   }catch(error){console.warn('Som de aviso indisponível:',error);}
+   if('Notification' in window&&Notification.permission==='granted'){
+     try{
+       const notification=new Notification('Fênix · Alerta de abastecimento',{
+         body:summary,tag:'fenix-abastecimento-'+first.id,
+         icon:import.meta.env.BASE_URL+'fenix-logo-escuro.png'
+       });
+       notification.onclick=()=>{
+         window.focus();setAlertCategory('abastecimentos');setPage('Alertas');notification.close();
+       };
+     }catch(error){console.warn('Notificação do navegador indisponível:',error);}
+   }
+ },[alertEvents,newFuelingRevision,session?.user?.id]);
+
+ function toggleLiveSound(){
+   if(liveSoundEnabled){setLiveSoundEnabled(false);notify('Avisos sonoros desativados neste navegador.');return;}
+   // Iniciar o áudio e solicitar permissão durante o clique.
+   try{
+     const AudioCtor=window.AudioContext||window.webkitAudioContext;
+     if(AudioCtor){
+       if(!audioContextRef.current)audioContextRef.current=new AudioCtor();
+       audioContextRef.current.resume().then(()=>playLiveFuelingSound(audioContextRef.current)).catch(()=>{});
+     }
+   }catch(error){console.warn('Liberação de áudio indisponível:',error);}
+   if('Notification' in window&&Notification.permission==='default'){
+     Promise.resolve(Notification.requestPermission()).catch(()=>{});
+   }
+   setLiveSoundEnabled(true);
+   notify('Avisos ativados! As notificações do computador dependem da permissão do navegador.');
+ }
   async function openFuelingPhoto(path,label){if(!path){notify('Esta foto não tem caminho registrado.');return}setPhotoLoading(true);try{const {data,error}=await supabase.storage.from('abastecimentos').createSignedUrl(path,300);if(error)throw error;setPhotoPreview({url:data.signedUrl,label})}catch(error){notify('Não foi possível abrir a foto: '+(error.message||'erro desconhecido'))}finally{setPhotoLoading(false)}}
-  useEffect(()=>{if(supabase&&session&&(page==='Abastecimentos'||page==='Painel'||page==='Veículos'))loadFuelings()},[session,page]);
- useEffect(()=>{if(supabase&&session)loadVehicles()},[session]);
+  useEffect(()=>{if(supabase&&session&&(page==='Abastecimentos'||page==='Painel'||page==='Veículos'||page==='Alertas'))loadFuelings()},[session?.user?.id,page]);
+ useEffect(()=>{if(supabase&&session)loadVehicles()},[session?.user?.id]);
+ useEffect(()=>{
+   knownFuelingIdsRef.current=null;
+   pendingFuelingIdsRef.current.clear();
+   fuelingLoadSerialRef.current++;
+   setLiveAlertNotice(null);
+ },[session?.user?.id]);
  useEffect(()=>{if(!onlineMode)localStorage.setItem('fenix_vehicles',JSON.stringify(vehicles))},[vehicles,onlineMode]);
  function notify(msg){setToast(msg);setTimeout(()=>setToast(''),4500)}
  function openNew(){setEditing(null);setForm({plate:'',model:'',kind:'Guincho plataforma',fuel:'Diesel S500',status:'Em operação',notes:''});setShowForm(true)}
@@ -627,6 +762,27 @@ function App(){
     <div className="fenix-user-chip"><span className="avatar">{profile?.full_name?.[0]||session?.user?.email?.[0]?.toUpperCase()||'F'}</span><span className="fenix-user-text"><b>{profile?.full_name||session?.user?.email?.split('@')[0]||'Usuário'}</b><small>Minha conta</small></span></div>
   </div>
  </header>
+ <div className="fenix-live-notifications-bar">
+   <div className="fenix-live-notifications-status">
+     <span className={'fenix-live-presence '+(liveSyncStatus==='live'?'active':'fallback')}/>
+     <strong>{liveSyncStatus==='live'?'Monitoramento ao vivo':'Monitoramento automático'}</strong>
+     <small>{liveSyncStatus==='live'
+       ?'Abastecimentos e status atualizados sem recarregar a página.'
+       :'Verificação periódica ativa; conexão em tempo real indisponível ou reconectando.'}</small>
+   </div>
+   <button className={'fenix-live-toggle '+(liveSoundEnabled?'enabled':'')}
+     type="button" onClick={toggleLiveSound} aria-pressed={liveSoundEnabled}>
+     <Bell size={17}/>{liveSoundEnabled?'Som e avisos ativados':'Ativar som e notificações'}
+   </button>
+ </div>
+ {liveAlertNotice&&<div className="fenix-live-alert-banner" role="alert">
+   <AlertTriangle size={21}/>
+   <div><b>Novo alerta recebido!</b><span>{liveAlertNotice.text}</span></div>
+   <button type="button" className="secondary" onClick={()=>{
+     setLiveAlertNotice(null);setAlertCategory('abastecimentos');setPage('Alertas');
+   }}>Ver alerta</button>
+   <button type="button" className="icon-btn" aria-label="Fechar aviso" onClick={()=>setLiveAlertNotice(null)}><X size={17}/></button>
+ </div>}
  {page==='Painel'&&<section className="content fenix-dashboard">
   <div className="fenix-dashboard-intro">
     <div><p className="fenix-overline">GESTÃO DA FROTA</p><h1>Painel de Controle</h1><p>Acompanhe os veículos, abastecimentos e despesas da Fênix.</p></div>
