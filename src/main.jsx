@@ -1119,7 +1119,7 @@ function App(){
   },[fuelings,vehicles,alertSettings]);
 
   useEffect(()=>{
-    if(!supabase||!session||!isFuelingAdmin){setFuelingDriverOptions([]);return;}
+    if(!supabase||!session||(!isFuelingAdmin&&!isManager)){setFuelingDriverOptions([]);return;}
     let disposed=false;
     supabase.from('profiles').select('id,full_name,active,role').eq('role','driver').order('full_name')
       .then(({data,error})=>{
@@ -1128,7 +1128,7 @@ function App(){
         setFuelingDriverOptions(data||[]);
       });
     return()=>{disposed=true};
-  },[session?.user?.id,isFuelingAdmin]);
+  },[session?.user?.id,isFuelingAdmin,isManager]);
   const driverNameById=(id)=>id
     ?(fuelingDriverOptions.find(p=>p.id===id)?.full_name||'Motorista não localizado')
     :'Não identificado';
