@@ -85,6 +85,11 @@ function playLiveFuelingSound(context){
    oscillator.start(at);oscillator.stop(at+.21);
  }
 }
+function fuelingAlertKey(event){return 'fuel:'+String(event.id)+':'+String(event.kind);}
+function maintenanceAlertKey(vehicle){
+  const phase=vehicle.status==='Manutenção próxima'?'upcoming':'in-progress';
+  return 'maintenance:'+String(vehicle.id)+':'+phase;
+}
 function App(){
  const [theme,setTheme]=useState(()=>{
    try{return localStorage.getItem('fenix_theme')==='dark'?'dark':'light'}catch{return 'light'}
@@ -107,6 +112,12 @@ function App(){
   const [alertLoadError,setAlertLoadError]=useState('');
   const [alertVehicleFilter,setAlertVehicleFilter]=useState('Todos');
   const [alertCategory,setAlertCategory]=useState('abastecimentos');
+  const [alertReadFilter,setAlertReadFilter]=useState('todos');
+  const [readAlertKeys,setReadAlertKeys]=useState(()=>new Set());
+  const [alertReadsReady,setAlertReadsReady]=useState(false);
+  const [alertReadsError,setAlertReadsError]=useState('');
+  const [alertReadBusy,setAlertReadBusy]=useState(false);
+  const alertReadsSerialRef=useRef(0);
   const [liveSyncStatus,setLiveSyncStatus]=useState('connecting');
   const [liveSoundEnabled,setLiveSoundEnabled]=useState(false);
   const [liveAlertNotice,setLiveAlertNotice]=useState(null);
@@ -209,6 +220,67 @@ function App(){
    setAlertDrafts(old=>({...old,[vehicle.id]:{min:String(data.min_km_l),max:String(data.max_km_l)}}));
    notify('Limites de '+vehicle.plate+' atualizados. Alertas recalculados sem modificar os abastecimentos.');
  }
+
+ async function loadAlertReads(){
+   if(!supabase||!session?.user?.id)return;
+   const serial=++alertReadsSerialRef.current;
+   const {data,error}=await supabase.from('fenix_alert_reads')
+     .select('alert_key').eq('user_id',session.user.id);
+   if(serial!==alertReadsSerialRef.current)return;
+   if(error){
+     setAlertReadsError('Não foi possível carregar os alertas lidos: '+error.message);
+     setAlertReadsReady(false);
+     return;
+   }
+   setReadAlertKeys(new Set((data||[]).map(x=>x.alert_key)));
+   setAlertReadsReady(true);
+   setAlertReadsError('');
+ }
+ useEffect(()=>{
+   alertReadsSerialRef.current++;
+   setReadAlertKeys(new Set());
+   setAlertReadsError('');
+   setAlertReadsReady(false);
+   if(supabase&&session?.user?.id)loadAlertReads();
+ },[session?.user?.id]);
+ async function markAlertRead(key,markAsRead){
+   if(!supabase||!session?.user?.id||!alertReadsReady||alertReadBusy)return;
+   setAlertReadBusy(true);
+   const query=markAsRead
+     ?supabase.from('fenix_alert_reads').upsert({
+       user_id:session.user.id,alert_key:key
+     },{onConflict:'user_id,alert_key',ignoreDuplicates:true})
+     :supabase.from('fenix_alert_reads').delete()
+       .eq('user_id',session.user.id).eq('alert_key',key);
+   const {error}=await query;
+   setAlertReadBusy(false);
+   if(error){notify('Falha ao alterar a leitura do alerta: '+error.message);return;}
+   alertReadsSerialRef.current++;
+   setReadAlertKeys(current=>{
+     const next=new Set(current);
+     if(markAsRead)next.add(key);else next.delete(key);
+     return next;
+   });
+   notify(markAsRead?'Alerta marcado como lido. O problema continua registrado.':'Alerta marcado como não lido.');
+ }
+ async function markAllCurrentAlertsRead(){
+   if(!supabase||!session?.user?.id||!alertReadsReady||alertReadBusy)return;
+   const keys=alertCategory==='abastecimentos'
+     ?alertEvents.map(fuelingAlertKey)
+     :maintenanceAttention.map(maintenanceAlertKey);
+   const unread=[...new Set(keys)].filter(key=>!readAlertKeys.has(key));
+   if(unread.length===0)return;
+   setAlertReadBusy(true);
+   const {error}=await supabase.from('fenix_alert_reads').upsert(
+     unread.map(key=>({user_id:session.user.id,alert_key:key})),
+     {onConflict:'user_id,alert_key',ignoreDuplicates:true}
+   );
+   setAlertReadBusy(false);
+   if(error){notify('Não foi possível marcar todos como lidos: '+error.message);return;}
+   alertReadsSerialRef.current++;
+   setReadAlertKeys(current=>new Set([...current,...unread]));
+   notify(unread.length+' alerta(s) marcado(s) como lidos, sem apagar ou resolver as ocorrências.');
+ }
  async function loadVehicles(){
    if(!supabase||!session)return;
    const {data,error}=await supabase.from('vehicles').select('*').order('plate');
@@ -300,8 +372,11 @@ function App(){
     return results.sort((a,b)=>b.date-a.date);
   },[vehicles,fuelings,alertSettings]);
   const filteredAlertEvents=useMemo(()=>alertEvents.filter(a=>
-    alertVehicleFilter==='Todos'||a.vehicleId===alertVehicleFilter
-  ),[alertEvents,alertVehicleFilter]);
+    (alertVehicleFilter==='Todos'||a.vehicleId===alertVehicleFilter)&&
+    (alertReadFilter==='todos'||(alertReadFilter==='lidos'
+      ?readAlertKeys.has(fuelingAlertKey(a))
+      :!readAlertKeys.has(fuelingAlertKey(a))))
+  ),[alertEvents,alertVehicleFilter,alertReadFilter,readAlertKeys]);
   // Manutenção: por enquanto apenas status manual no cadastro da frota.
   // Manutenções programadas e vencidas serão calculadas quando houver dados do módulo.
   const maintenanceAttention=useMemo(()=>vehicles.filter(v=>
@@ -310,7 +385,18 @@ function App(){
     (a.status==='Manutenção próxima'?0:1)-(b.status==='Manutenção próxima'?0:1)||
     String(a.plate).localeCompare(String(b.plate))
   ),[vehicles]);
-  const allAlertCount=alertEvents.length+maintenanceAttention.length;
+  const unreadFuelAlertCount=alertEvents.filter(a=>!readAlertKeys.has(fuelingAlertKey(a))).length;
+  const unreadMaintenanceAlertCount=maintenanceAttention.filter(a=>!readAlertKeys.has(maintenanceAlertKey(a))).length;
+  const unreadAlertCount=unreadFuelAlertCount+unreadMaintenanceAlertCount;
+  const filteredMaintenanceAttention=maintenanceAttention.filter(vehicle=>
+    alertReadFilter==='todos'||(alertReadFilter==='lidos'
+      ?readAlertKeys.has(maintenanceAlertKey(vehicle))
+      :!readAlertKeys.has(maintenanceAlertKey(vehicle)))
+  );
+  const currentCategoryUnread=alertCategory==='abastecimentos'
+    ?unreadFuelAlertCount:unreadMaintenanceAlertCount;
+  const currentCategoryTotal=alertCategory==='abastecimentos'
+    ?alertEvents.length:maintenanceAttention.length;
   const filteredFuelingTotal=useMemo(()=>filteredFuelings.reduce((sum,f)=>sum+Number(f.total_amount||0),0),[filteredFuelings]);
   // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
   const consumptionSummary=useMemo(()=>{
@@ -369,7 +455,7 @@ function App(){
    if(!supabase||!session?.user?.id){setLiveSyncStatus('offline');return;}
    let active=true,timerToRefresh=null;
    // Atualizações frequentes não devem sobrescrever parâmetros que o administrador está digitando.
-   const syncAll=()=>{if(active){loadFuelings();loadVehicles();}};
+   const syncAll=()=>{if(active){loadFuelings();loadVehicles();loadAlertReads();}};
    const syncFuelings=()=>{
      if(!active)return;
      clearTimeout(timerToRefresh);
@@ -379,6 +465,7 @@ function App(){
      .on('postgres_changes',{event:'*',schema:'public',table:'fuelings'},syncFuelings)
      .on('postgres_changes',{event:'*',schema:'public',table:'vehicles'},()=>{if(active)loadVehicles();})
      .on('postgres_changes',{event:'*',schema:'public',table:'fenix_fuel_alert_settings'},()=>{if(active)loadAlertSettings();})
+     .on('postgres_changes',{event:'*',schema:'public',table:'fenix_alert_reads'},()=>{if(active)loadAlertReads();})
      .subscribe(status=>{
        if(!active)return;
        setLiveSyncStatus(status==='SUBSCRIBED'?'live':'reconnecting');
@@ -753,7 +840,8 @@ function App(){
    <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
  </section></main>;
  return <div className="app-shell fenix-premium-shell">
-  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&allAlertCount>0&&<em>{allAlertCount>99?'99+':allAlertCount}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
+  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertReadsReady&&unreadAlertCount>0&&
+  <em title="Alertas não lidos">{unreadAlertCount>99?'99+':unreadAlertCount}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
  <main className="main"><header className="topbar fenix-topbar">
   <button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Abrir menu"><Menu/></button>
   <div className="fenix-topbar-title"><span className="fenix-topbar-overline">FÊNIX AUTO SOCORRO</span><b>{page==='Painel'?'Painel de Controle':page}</b></div>
@@ -797,7 +885,10 @@ function App(){
 
   <div className="fenix-alert-dashboard-note">
     <Bell size={19}/>
-    <div><b>{alertEvents.length} alerta(s) de abastecimento · {maintenanceAttention.length} veículo(s) em atenção para manutenção</b><small>Abastecimentos: consumo e KM · Manutenções: status informado no cadastro da frota.</small></div>
+    <div><b>{alertReadsReady
+      ?unreadFuelAlertCount+' alerta(s) de abastecimento não lido(s) · '+unreadMaintenanceAlertCount+' de manutenção não lido(s)'
+      :'Carregando alertas e marcações de leitura…'}</b>
+      <small>{alertEvents.length} ocorrência(s) de abastecimento · {maintenanceAttention.length} de manutenção no total. Lido não significa resolvido.</small></div>
     <button type="button" className="secondary" onClick={()=>setPage('Alertas')}>Ver alertas</button>
   </div>
   <div className="fenix-analytics-grid">
