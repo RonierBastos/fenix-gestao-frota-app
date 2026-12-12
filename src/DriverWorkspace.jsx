@@ -12,16 +12,26 @@ const brazilMonthKey=(value)=>{const parts=new Intl.DateTimeFormat('en-US',{time
 const brazilMonthLabel=(value)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}).format(new Date(value));
 const fuelUnit=t=>t==='GNV'?'m³':'L';
 function useRecords(client,user){
- const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[allowedVehicleIds,setAllowedVehicleIds]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const reload=async()=>{
   if(!client||!user)return;
-  const [v,f]=await Promise.all([client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),client.from('fuelings').select('*,vehicles(plate,model)').eq('driver_id',user.id).is('deleted_at',null).order('fueling_at',{ascending:false})]);
-  if(v.error||f.error)setError(v.error?.message||f.error?.message||'Não foi possível atualizar os dados.');
-  else{setError('');setVehicles(v.data||[]);setFuelings((f.data||[]).sort((a,b)=>new Date(recordTime(b))-new Date(recordTime(a))))}
+  const [v,f,access]=await Promise.all([
+    client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),
+    client.from('fuelings').select('*,vehicles(plate,model)').eq('driver_id',user.id).is('deleted_at',null).order('fueling_at',{ascending:false}),
+    client.from('fenix_driver_vehicles').select('vehicle_id').eq('driver_id',user.id)
+  ]);
+  if(v.error||f.error||access.error){
+    setError(v.error?.message||f.error?.message||access.error?.message||'Não foi possível atualizar os dados.');
+    setAllowedVehicleIds([]);
+  }else{
+    setError('');setVehicles(v.data||[]);
+    setFuelings((f.data||[]).sort((a,b)=>new Date(recordTime(b))-new Date(recordTime(a))));
+    setAllowedVehicleIds((access.data||[]).map(x=>x.vehicle_id));
+  }
   setLoading(false);
  };
  useEffect(()=>{reload()},[user?.id]);
- return {vehicles,fuelings,loading,error,reload};
+ return {vehicles,fuelings,allowedVehicleIds,loading,error,reload};
 }
 function consumption(records,vehicle){
  if(!vehicle)return {average:null,best:null,worst:null,byId:new Map(),estimated:false};
@@ -63,7 +73,7 @@ const editWithinFiveDays=record=>{
  return Number.isFinite(created)&&created<=Date.now()&&Date.now()-created<5*24*60*60*1000;
 };
 export default function DriverWorkspace({client,session,profile,onLogout,theme,onToggleTheme}){
- const {vehicles,fuelings,loading,error,reload}=useRecords(client,session?.user);
+ const {vehicles,fuelings,allowedVehicleIds,loading,error,reload}=useRecords(client,session?.user);
  const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
  const [profilePhotoPath,setProfilePhotoPath]=useState(profile?.avatar_path||null),[profilePhotoUrl,setProfilePhotoUrl]=useState('');
@@ -120,6 +130,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  },[canEditOnce,session?.user?.id]);
  // O filtro de consulta mostra apenas veículos com abastecimentos atribuídos a este motorista,
  // incluindo registros de meses anteriores. No formulário novo, todos seguem disponíveis.
+ const allowedVehicles=useMemo(()=>vehicles.filter(v=>allowedVehicleIds.includes(v.id)),[vehicles,allowedVehicleIds]);
  const historyVehicleIds=useMemo(()=>new Set(fuelings.map(f=>f.vehicle_id)),[fuelings]);
  const historyVehicles=useMemo(()=>vehicles.filter(v=>historyVehicleIds.has(v.id)),[vehicles,historyVehicleIds]);
  useEffect(()=>{
@@ -131,7 +142,16 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const shown=useMemo(()=>fuelings.filter(f=>(vehicleId==='all'||f.vehicle_id===vehicleId)&&brazilMonthKey(recordTime(f))===currentMonth),[fuelings,vehicleId,currentMonth]);
  const meters=useMemo(()=>consumption(fuelings,selected),[fuelings,selected]);
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
- const startNew=()=>{const f=fresh();if(vehicleId!=='all'){f.vehicle_id=vehicleId;f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';}setForm(f);setEditRecord(null);setReceipt(null);setOdometerPhoto(null);setMessage('');setFormOpen(true)};
+ const startNew=()=>{
+  if(!allowedVehicles.length){setMessage('Nenhum caminhão autorizado para novos abastecimentos. Solicite a vinculação ao administrador.');setTab('history');return;}
+  const f=fresh();
+  if(vehicleId!=='all'&&allowedVehicleIds.includes(vehicleId)){
+    f.vehicle_id=vehicleId;
+    f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';
+    if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';
+  }
+  setForm(f);setEditRecord(null);setReceipt(null);setOdometerPhoto(null);setMessage('');setFormOpen(true)
+};
  const startEdit=f=>{
   if(f.created_by!==session.user.id||!canEditOnce||usedEdits.has(String(f.id))||!editWithinFiveDays(f)){setMessage('O prazo de 5 dias ou a edição única deste abastecimento já terminou.');return;}
   setEditRecord(f);setReceipt(null);setOdometerPhoto(null);setMessage('');
@@ -142,6 +162,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const save=async(e)=>{
   e.preventDefault();setMessage('');
   const count=Number(form.liters),unit=Number(form.unit_price),total=Number(form.total_amount);
+  if(!editRecord&&!allowedVehicleIds.includes(form.vehicle_id)){setMessage('Esse veículo não está autorizado para sua conta. Consulte o administrador.');return;}
   if(!form.vehicle_id||!Number.isFinite(count)||count<=0||!Number.isFinite(unit)||unit<=0||!Number.isFinite(total)||total<0||!Number.isFinite(Number(form.odometer))||Number(form.odometer)<0||!form.fueling_at){setMessage('Confira veículo, quilometragem, quantidade, preço e data.');return}
   if(!editRecord&&(!receipt||!odometerPhoto)){setMessage('Anexe a foto do comprovante e a foto do hodômetro.');return}
   if(editRecord&&!editWithinFiveDays(editRecord)){setMessage('O prazo de 5 dias para corrigir este abastecimento terminou.');return}
@@ -247,7 +268,11 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     <button className="driver-back" onClick={()=>!busy&&setFormOpen(false)}><ChevronLeft size={21}/> Voltar</button>
     <h1>{editRecord?'Corrigir abastecimento':'Novo abastecimento'}</h1><p className="driver-form-subtitle">Preencha os dados abaixo para salvar o registro.</p>
     <form onSubmit={save} className="driver-form">
-     <label>Veículo *<select required value={form.vehicle_id} onChange={e=>{const v=vehicles.find(v=>v.id===e.target.value);setForm(f=>({...f,vehicle_id:e.target.value,fuel_type:fuelOptions.includes(v?.fuel)?v.fuel:f.fuel_type}))}}><option value="">Selecione o caminhão</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
+     <label>Veículo *<select required value={form.vehicle_id} disabled={!!editRecord}
+       onChange={e=>{const v=allowedVehicles.find(v=>v.id===e.target.value);setForm(f=>({...f,vehicle_id:e.target.value,fuel_type:fuelOptions.includes(v?.fuel)?v.fuel:f.fuel_type}))}}>
+       <option value="">Selecione o caminhão</option>
+       {(editRecord?vehicles:allowedVehicles).map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
+      </select><small>Somente os caminhões autorizados pelo administrador aparecem para novos abastecimentos.</small></label>
      <label>Data e hora *<input type="datetime-local" required value={form.fueling_at} onChange={e=>change('fueling_at',e.target.value)}/></label>
      <label>Posto de combustível<input value={form.station} placeholder="Nome do posto" onChange={e=>change('station',e.target.value)}/></label>
      <label>Combustível *<select value={form.fuel_type} onChange={e=>change('fuel_type',e.target.value)}>{fuelOptions.map(t=><option key={t}>{t}</option>)}</select></label>
