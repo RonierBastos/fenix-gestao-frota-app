@@ -74,6 +74,63 @@ const defaultAlertLimits={
   SQZ0G45:{min:6.00,max:15.00}
 };
 function alertDefaults(plate){return defaultAlertLimits[String(plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'')]||{min:4,max:15};}
+
+function classifyFuelingAverage(average,min,max){
+  if(!Number.isFinite(average)||!Number.isFinite(min)||!Number.isFinite(max)||min<=0||max<=min)
+    return {level:'none',label:'Sem referência'};
+  if(average<min)return {level:'critical',label:'Abaixo do mínimo'};
+  if(average>max)return {level:'critical',label:'Acima do máximo'};
+  // Faixa amarela: até 15% do limite mínimo, respeitando um quarto da faixa total.
+  const nearBand=Math.min(min*0.15,(max-min)/4);
+  if(average<=min+nearBand||average>=max-nearBand)
+    return {level:'warning',label:'Perto do limite'};
+  return {level:'good',label:'Dentro da faixa'};
+}
+// Ícone de tanque criado no próprio aplicativo: preenchimento inteiro ou pela metade.
+// Registros antigos são identificados como presumidos, nunca como cheios confirmados.
+function FuelTankGauge({record}){
+  const status=tankStatus(record);
+  const full=status==='full'||status==='assumed_full';
+  const partial=status==='partial'||status==='assumed_partial';
+  const inferred=status==='assumed_full'||status==='assumed_partial';
+  const description=tankStatusLabel(record);
+  const text=inferred?(full?'Cheio (pres.)':'Parcial (pres.)'):
+    status==='full'?'Cheio':status==='partial'?'Parcial':'Não informado';
+  return <span className={'fenix-fuel-tank-gauge '+(full?'is-full':partial?'is-partial':'is-unknown')+
+    (inferred?' is-presumed':'')} title={description} aria-label={'Tanque: '+description}>
+    <svg viewBox="0 0 34 30" width="30" height="27" aria-hidden="true" focusable="false">
+      <path d="M10 4V2.5h10V4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+      <rect x="3.5" y="5" width="23" height="21" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7"/>
+      {(full||partial)&&<rect x="6" y={full?8:16} width="18" height={full?15:7}
+        rx="1.2" fill="currentColor" opacity={inferred?0.6:0.95}/>}
+      {!full&&!partial&&<text x="15" y="20" textAnchor="middle"
+        fontSize="13" fontWeight="800" fill="currentColor">?</text>}
+      <path d="M26.8 11h2.5a2 2 0 0 1 2 2v7h-4.5" fill="none"
+        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+    </svg>
+    <small>{text}</small>
+  </span>;
+}
+function FuelingAverageBadge({record,metric}){
+  if(!metric)return <span className="fenix-fuelings-avg-badge is-neutral"
+    title={record.fuel_type==='Arla-32'
+      ?'Arla-32 não possui média em km/L por abastecimento.'
+      :'Sem intervalo confiável de quilometragem e volume para este lançamento.'}>
+      <strong>—</strong><small>{record.fuel_type==='Arla-32'?'Arla-32':'Sem média'}</small>
+    </span>;
+  const assessment=classifyFuelingAverage(metric.average,metric.min,metric.max);
+  const unit=metric.unit;
+  const tooltip=assessment.label+': '+formatKmL(metric.average).replace('km/L',unit)+
+    '. Faixa configurada para este veículo: '+metric.min.toFixed(2)+' a '+metric.max.toFixed(2)+' '+unit+
+    (metric.estimated?'. Estimativa: sem dois tanques cheios confirmados.':'')+
+    (metric.excluded?'. Intervalo suspeito não considerado na média ajustada.':'')+
+    '. Um abastecimento parcial pode distorcer o km/L aparente.';
+  return <span className={'fenix-fuelings-avg-badge is-'+assessment.level} title={tooltip}
+    aria-label={tooltip}>
+    <strong>{Number(metric.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} {unit}</strong>
+    <small>{assessment.label}{metric.estimated?' · estim.':''}</small>
+  </span>;
+}
 function formatKmL(value){return Number(value).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km/L';}
 function localDateTimeInput(value){
   const date=new Date(value);
@@ -985,6 +1042,51 @@ function App(){
    }
    return values;
  },[fuelings,vehicles]);
+
+  // Média por abastecimento: mesmos ciclos do Painel (KM entre dois pontos de
+  // referência e soma de todos os volumes nesse intervalo, inclusive parciais).
+  // Os valores suspeitos excluídos da média ajustada continuam visíveis aqui,
+  // sinalizados em vermelho. Isto não altera os cálculos financeiros nem alertas.
+  const historyAverageByFueling=useMemo(()=>{
+    const result=new Map();
+    const groups=new Map();
+    const types=new Set(['Diesel S10','Diesel S500','Gasolina','Etanol','GNV']);
+    for(const f of fuelings){
+      if(!types.has(f.fuel_type)||!Number.isFinite(Number(f.odometer))||
+        !Number.isFinite(Number(f.liters)))continue;
+      const key=String(f.vehicle_id)+'|'+f.fuel_type;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(f);
+    }
+    for(const records of groups.values()){
+      const sorted=records.slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer));
+      const confirmed=sorted.filter(f=>tankStatus(f)==='full');
+      const anchors=confirmed.length>=2?confirmed:sorted;
+      const estimated=confirmed.length<2;
+      const vehicle=vehicles.find(v=>v.id===sorted[0].vehicle_id);
+      const stored=alertSettings.find(x=>x.vehicle_id===sorted[0].vehicle_id);
+      const defaults=alertDefaults(vehicle?.plate||sorted[0].vehicles?.plate);
+      const min=Number(stored?.min_km_l??defaults.min);
+      const max=Number(stored?.max_km_l??defaults.max);
+      for(let i=1;i<anchors.length;i++){
+        const previous=Number(anchors[i-1].odometer),current=Number(anchors[i].odometer);
+        if(current<=previous)continue;
+        const liters=sorted.filter(f=>Number(f.odometer)>previous&&Number(f.odometer)<=current)
+          .reduce((sum,f)=>sum+Number(f.liters||0),0);
+        if(!(liters>0))continue;
+        const record=anchors[i],average=(current-previous)/liters;
+        if(!Number.isFinite(average))continue;
+        result.set(String(record.id),{
+          average,unit:record.fuel_type==='GNV'?'km/m³':'km/L',
+          min,max,estimated,
+          excluded:excludeFromAdjustedFuelAverage(
+            vehicle?.plate||record.vehicles?.plate,record,current-previous,liters
+          )
+        });
+      }
+    }
+    return result;
+  },[fuelings,vehicles,alertSettings]);
  const money=(n)=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const themeToggle=<button type="button" className="fenix-theme-toggle" onClick={()=>setTheme(current=>current==='light'?'dark':'light')} title={theme==='light'?'Ativar tema escuro':'Ativar tema claro'} aria-label={theme==='light'?'Ativar tema escuro':'Ativar tema claro'}>
    {theme==='light'?<Moon size={18}/>:<Sun size={18}/>} <span>{theme==='light'?'Modo escuro':'Modo claro'}</span>
