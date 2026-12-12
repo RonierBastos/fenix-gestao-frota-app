@@ -1206,7 +1206,7 @@ function App(){
    {authNotice&&<p role="alert" style={{color:'#b91c1c',fontSize:14,marginTop:12}}>{authNotice}</p>}
    <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
  </section></main>;
- if(isDriver)return <DriverWorkspace client={supabase} session={session} profile={profile} onLogout={logout}/>;
+ if(isDriver)return <DriverWorkspace client={supabase} session={session} profile={profile} onLogout={logout} theme={theme} onToggleTheme={()=>setTheme(current=>current==='light'?'dark':'light')}/>;
  return <div className="app-shell fenix-premium-shell">
   <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.filter(([name])=>!isDriver||name==='Abastecimentos').map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertReadsReady&&unreadAlertCount>0&&
   <em title="Alertas não lidos">{unreadAlertCount>99?'99+':unreadAlertCount}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
@@ -2039,6 +2039,7 @@ function TeamPanel({client,admin,manager,notify}){
  const [people,setPeople]=useState([]),[teamEvents,setTeamEvents]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
  const [peopleOpen,setPeopleOpen]=useState(false),[peoplePage,setPeoplePage]=useState(1);
  const [resetTarget,setResetTarget]=useState(null),[resetPassword,setResetPassword]=useState(''),[resetError,setResetError]=useState(''),[resetBusy,setResetBusy]=useState(false);
+ const [teamEmails,setTeamEmails]=useState({}),[emailsError,setEmailsError]=useState('');
  const [historyOpen,setHistoryOpen]=useState(false),[historyPage,setHistoryPage]=useState(1),[historyCount,setHistoryCount]=useState(0),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[historyRevision,setHistoryRevision]=useState(0);
  const staffPages=Math.max(1,Math.ceil(people.length/20));
  const staffOnPage=people.slice((peoplePage-1)*20,peoplePage*20);
@@ -2051,6 +2052,26 @@ function TeamPanel({client,admin,manager,notify}){
  }
  useEffect(()=>{reload()},[canViewTeam]);
  useEffect(()=>{if(peoplePage>staffPages)setPeoplePage(staffPages)},[peoplePage,staffPages]);
+ useEffect(()=>{
+   if(!admin||!peopleOpen||!client)return;
+   let cancelled=false;
+   setEmailsError('');
+   (async()=>{
+     try{
+       const {data:{session},error:sessionError}=await client.auth.getSession();
+       if(sessionError||!session?.access_token)throw new Error('Sessão expirada. Entre novamente.');
+       const {data,error}=await client.functions.invoke('fenix-team-admin',{
+         headers:{Authorization:'Bearer '+session.access_token},
+         body:{action:'list_team_emails'}
+       });
+       let details=data?.error||error?.message;
+       if(error?.context?.json){try{const parsed=await error.context.json();details=parsed?.error||details}catch{}}
+       if(error||data?.error)throw new Error(details||'Não foi possível consultar os e-mails.');
+       if(!cancelled)setTeamEmails(data?.emails||{});
+     }catch(e){if(!cancelled)setEmailsError(e?.message||'Erro ao consultar e-mails.')}
+   })();
+   return()=>{cancelled=true};
+ },[admin,peopleOpen,client,people.length]);
  useEffect(()=>{
    if(!client||!canViewTeam||!historyOpen)return;
    let cancelled=false;
@@ -2152,7 +2173,8 @@ function TeamPanel({client,admin,manager,notify}){
      </button>
    </div>
    {peopleOpen&&<>
-     <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{staffOnPage.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{admin&&p.role!=='admin'&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+     {admin&&emailsError&&<p role="alert" className="muted">Não foi possível consultar os e-mails: {emailsError}</p>}
+     <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{staffOnPage.map(p=><tr key={p.id}><td><b>{p.full_name}</b>{admin&&p.role!=='admin'&&<small style={{overflowWrap:'anywhere'}}>{teamEmails[p.id]||'E-mail não disponível'}</small>}<small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{admin&&p.role!=='admin'&&<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
       <button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>
       <button type="button" className="secondary" onClick={()=>{setResetTarget(p);setResetPassword('');setResetError('')}}>Redefinir senha</button>
      </div>}</td></tr>)}</tbody></table></div>
