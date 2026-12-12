@@ -1647,3 +1647,16 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
   .fenix-fuelings-avg-badge{min-width:112px;padding:7px 9px;}
   .fenix-fuelings-history-legend{gap:8px 13px;}
 }
+
+
+/* Tank status is a primary decision in the fueling correction form. */
+.fenix-edit-tank-status{grid-column:1/-1;margin:0;padding:14px 15px;border:1px solid var(--fx-border);border-radius:12px;background:var(--fx-surface-alt)}
+.fenix-edit-tank-status legend{font-weight:800;font-size:13px;color:var(--fx-ink);padding:0 6px}
+.fenix-edit-tank-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.fenix-edit-tank-choices label{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 9px;background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:10px;color:var(--fx-ink);font-size:12px;font-weight:700;cursor:pointer;min-height:46px}
+.fenix-edit-tank-choices label.selected{border-color:var(--fx-orange);box-shadow:0 0 0 1px var(--fx-orange);color:var(--fx-orange)}
+.fenix-edit-tank-choices input{accent-color:var(--fx-orange);flex-shrink:0}
+.fenix-edit-tank-status .fenix-edit-tank-legacy{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11px;color:var(--fx-muted);cursor:pointer}
+.fenix-edit-tank-legacy input{accent-color:var(--fx-orange)}
+.fenix-edit-tank-status .muted{font-size:11px;margin:10px 0 0}
+@media(max-width:520px){.fenix-edit-tank-choices{grid-template-columns:1fr}.fenix-edit-tank-choices label{justify-content:flex-start}}
