@@ -1253,6 +1253,47 @@ function App(){
     </section>
 
 
+    <section className="panel fenix-fuelings-consumption" aria-label="Médias de consumo por veículo">
+      <div className="panel-heading fenix-fuelings-section-heading">
+        <div><p className="eyebrow">DESEMPENHO DA FROTA</p><h2>Médias de consumo</h2>
+          <p>Médias históricas estimadas por veículo, independentemente do filtro de datas.</p>
+        </div>
+      </div>
+      {consumptionGroups.length===0?
+        <div className="empty">Ainda não há abastecimentos suficientes para apresentar médias.</div>:
+        <div className="fenix-fuelings-average-grid">
+          {consumptionGroups.map(group=><article className="fenix-fuelings-average-card" key={group.vehicleId}>
+            <header>
+              <span className="fenix-fuelings-average-truck"><Truck size={20}/></span>
+              <div><strong>{group.plate}</strong><small>{group.model}</small></div>
+            </header>
+            <div className="fenix-fuelings-average-list">
+              {group.items.map(item=><div className="fenix-fuelings-average-line" key={item.fuelType}>
+                <div className="fenix-fuelings-average-name">
+                  <span className={'fenix-fuelings-fuel-tag '+(item.kind==='arla'?'is-arla':'')}>{item.fuelType}</span>
+                  <small>{item.excludedIntervals>0?'Média ajustada':item.estimated?'Estimativa histórica':'Tanque cheio confirmado'}</small>
+                </div>
+                <div className="fenix-fuelings-average-value">
+                  <strong>{Number(item.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong>
+                  <span>{item.kind==='arla'?'L/100 km':item.kind==='gnv'?'km/m³':'km/L'}</span>
+                </div>
+                <small className="fenix-fuelings-average-caption">
+                  {item.excludedIntervals>0
+                    ?`${item.intervals-item.excludedIntervals} de ${item.intervals} intervalos válidos · Bruta: ${Number(item.rawAverage).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L`
+                    :`${item.intervals} intervalo(s) analisado(s)`}
+                </small>
+              </div>)}
+            </div>
+          </article>)}
+        </div>}
+      <p className="fenix-fuelings-method-note">
+        <AlertTriangle size={16}/>
+        <span>As médias dos registros históricos são estimativas: o tanque cheio não era confirmado no sistema antigo.
+          Apenas no <b>SQZ0G45</b>, os intervalos acima de <b>15 km/L</b> ficam fora da média ajustada.
+          Nenhum abastecimento é removido dos custos ou do histórico.</span>
+      </p>
+    </section>
+
     <details className="panel fenix-fuelings-pricing fenix-fuelings-pricing-collapsible"
       aria-label="Análise de preços por tipo de combustível">
       <summary className="fenix-fuelings-price-disclosure">
@@ -1378,47 +1419,6 @@ function App(){
       </details>
       </div>
     </details>
-
-    <section className="panel fenix-fuelings-consumption" aria-label="Médias de consumo por veículo">
-      <div className="panel-heading fenix-fuelings-section-heading">
-        <div><p className="eyebrow">DESEMPENHO DA FROTA</p><h2>Médias de consumo</h2>
-          <p>Médias históricas estimadas por veículo, independentemente do filtro de datas.</p>
-        </div>
-      </div>
-      {consumptionGroups.length===0?
-        <div className="empty">Ainda não há abastecimentos suficientes para apresentar médias.</div>:
-        <div className="fenix-fuelings-average-grid">
-          {consumptionGroups.map(group=><article className="fenix-fuelings-average-card" key={group.vehicleId}>
-            <header>
-              <span className="fenix-fuelings-average-truck"><Truck size={20}/></span>
-              <div><strong>{group.plate}</strong><small>{group.model}</small></div>
-            </header>
-            <div className="fenix-fuelings-average-list">
-              {group.items.map(item=><div className="fenix-fuelings-average-line" key={item.fuelType}>
-                <div className="fenix-fuelings-average-name">
-                  <span className={'fenix-fuelings-fuel-tag '+(item.kind==='arla'?'is-arla':'')}>{item.fuelType}</span>
-                  <small>{item.excludedIntervals>0?'Média ajustada':item.estimated?'Estimativa histórica':'Tanque cheio confirmado'}</small>
-                </div>
-                <div className="fenix-fuelings-average-value">
-                  <strong>{Number(item.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong>
-                  <span>{item.kind==='arla'?'L/100 km':item.kind==='gnv'?'km/m³':'km/L'}</span>
-                </div>
-                <small className="fenix-fuelings-average-caption">
-                  {item.excludedIntervals>0
-                    ?`${item.intervals-item.excludedIntervals} de ${item.intervals} intervalos válidos · Bruta: ${Number(item.rawAverage).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L`
-                    :`${item.intervals} intervalo(s) analisado(s)`}
-                </small>
-              </div>)}
-            </div>
-          </article>)}
-        </div>}
-      <p className="fenix-fuelings-method-note">
-        <AlertTriangle size={16}/>
-        <span>As médias dos registros históricos são estimativas: o tanque cheio não era confirmado no sistema antigo.
-          Apenas no <b>SQZ0G45</b>, os intervalos acima de <b>15 km/L</b> ficam fora da média ajustada.
-          Nenhum abastecimento é removido dos custos ou do histórico.</span>
-      </p>
-    </section>
 
     <section className="panel fenix-fuelings-history" aria-label="Histórico dos abastecimentos">
       <div className="panel-heading fenix-fuelings-section-heading">
