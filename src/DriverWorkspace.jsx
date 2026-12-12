@@ -118,6 +118,13 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   if(!canEditOnce||!session?.user?.id)return;
   client.rpc('fenix_driver_used_fueling_edits').then(({data})=>setUsedEdits(new Set((data||[]).map(String))));
  },[canEditOnce,session?.user?.id]);
+ // O filtro de consulta mostra apenas veículos com abastecimentos atribuídos a este motorista,
+ // incluindo registros de meses anteriores. No formulário novo, todos seguem disponíveis.
+ const historyVehicleIds=useMemo(()=>new Set(fuelings.map(f=>f.vehicle_id)),[fuelings]);
+ const historyVehicles=useMemo(()=>vehicles.filter(v=>historyVehicleIds.has(v.id)),[vehicles,historyVehicleIds]);
+ useEffect(()=>{
+   if(vehicleId!=='all'&&!historyVehicles.some(v=>v.id===vehicleId))setVehicleId('all');
+ },[vehicleId,historyVehicles]);
  const selected=vehicles.find(v=>v.id===vehicleId);
  const today=new Date();
  const currentMonth=brazilMonthKey(today);
@@ -188,7 +195,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      {tab!=='account'&&<p>Registre e consulte os abastecimentos com facilidade.</p>}
     </div>
     {(tab==='history'||tab==='averages')&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
-      <option value="all">Todos os veículos</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
+      <option value="all">Todos os meus veículos</option>{historyVehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
      </select><ChevronRight size={18}/></label>}
     {message&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
     {error&&<div className="driver-flash is-error">{error}</div>}
