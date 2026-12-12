@@ -1164,7 +1164,7 @@ function App(){
             <br/>{pricingSummary.min.vehicles?.plate||vehicles.find(v=>v.id===pricingSummary.min.vehicle_id)?.plate||'Veículo'}
           </small>:<small>Sem abastecimentos para comparar.</small>}
           {pricingSummary.min&&<span className="fenix-fuelings-price-cta">
-            <FileText size={15}/> Ver abastecimento e corrigir
+            <FileText size={15}/> Ver abastecimento
           </span>}
         </article>
         <article className={'fenix-fuelings-price-card is-max'+(pricingSummary.max?' fenix-fuelings-price-clickable':'')}
@@ -1182,7 +1182,7 @@ function App(){
             <br/>{pricingSummary.max.vehicles?.plate||vehicles.find(v=>v.id===pricingSummary.max.vehicle_id)?.plate||'Veículo'}
           </small>:<small>Sem abastecimentos para comparar.</small>}
           {pricingSummary.max&&<span className="fenix-fuelings-price-cta">
-            <FileText size={15}/> Ver abastecimento e corrigir
+            <FileText size={15}/> Ver abastecimento
           </span>}
         </article>
       </div>
