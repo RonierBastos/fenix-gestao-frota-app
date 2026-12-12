@@ -1558,3 +1558,92 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
   .fenix-fuelings-price-body{padding:15px;}
   .fenix-fuelings-price-intro .fenix-pricing-fuel-picker{flex:1 1 100%;}
 }
+
+
+/* Histórico de abastecimentos: médias com semáforo e indicador de tanque */
+.fenix-fuelings-history-table{min-width:1160px!important;}
+.fenix-fuelings-history-table th:nth-child(6),
+.fenix-fuelings-history-table .fenix-fuelings-efficiency-cell{
+  min-width:160px;
+}
+.fenix-fuelings-fuel-stack{
+  display:flex;flex-direction:column;align-items:flex-start;gap:7px;
+}
+.fenix-fuel-tank-gauge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;font-weight:700;white-space:nowrap;
+}
+.fenix-fuel-tank-gauge svg{flex:0 0 26px;width:26px;height:23px;}
+.fenix-fuelings-history-table .fenix-fuel-tank-gauge small{
+  display:inline!important;margin:0!important;font-size:10px;
+  line-height:1.4;white-space:nowrap;font-weight:700;
+}
+.fenix-fuel-tank-gauge.is-full{color:#17995f;}
+.fenix-fuel-tank-gauge.is-partial{color:#b87917;}
+.fenix-fuel-tank-gauge.is-unknown,
+.fenix-fuel-tank-gauge.is-presumed{color:var(--fx-muted);}
+html[data-fenix-theme='dark'] .fenix-fuel-tank-gauge.is-full{color:#68d89c;}
+html[data-fenix-theme='dark'] .fenix-fuel-tank-gauge.is-partial{color:#f1c36c;}
+.fenix-fuelings-avg-badge{
+  display:inline-flex;flex-direction:column;align-items:flex-start;
+  gap:4px;border:1px solid transparent;
+  border-radius:9px;padding:8px 10px;
+  line-height:1.3;min-width:123px;
+  white-space:nowrap;
+}
+.fenix-fuelings-avg-badge strong{
+  font-weight:850;letter-spacing:-.015em;
+  font-size:12px;white-space:nowrap;
+}
+.fenix-fuelings-history-table .fenix-fuelings-avg-badge small{
+  display:block;margin:0!important;font-size:10px;
+  line-height:1.35;font-weight:700;
+}
+.fenix-fuelings-avg-badge.is-good{
+  color:#11794c;background:rgba(35,166,94,.09);
+  border-color:rgba(24,145,83,.22);
+}
+.fenix-fuelings-avg-badge.is-warning{
+  color:#8c5910;background:rgba(239,174,49,.12);
+  border-color:rgba(217,150,29,.29);
+}
+.fenix-fuelings-avg-badge.is-critical{
+  color:#aa2e32;background:rgba(216,66,68,.09);
+  border-color:rgba(201,57,63,.28);
+}
+.fenix-fuelings-avg-badge.is-neutral{
+  color:var(--fx-muted);background:var(--fx-surface-alt);
+  border-color:var(--fx-border);
+}
+html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-good{
+  color:#78e3a7;background:rgba(44,192,108,.12);
+}
+html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-warning{
+  color:#f3ca79;background:rgba(231,164,47,.12);
+}
+html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
+  color:#ff9894;background:rgba(227,78,78,.13);
+}
+.fenix-fuelings-history-legend{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;
+  margin-top:14px;padding-top:13px;border-top:1px solid var(--fx-border);
+}
+.fenix-fuelings-history-legend>span{
+  display:inline-flex;align-items:center;gap:7px;min-width:0;
+  font-size:11px;color:var(--fx-muted);line-height:1.45;
+}
+.fenix-fuelings-legend-dot{
+  display:inline-block;flex:0 0 9px;width:9px;height:9px;
+  border-radius:50%;
+}
+.fenix-fuelings-legend-dot.is-good{background:#31b86d;}
+.fenix-fuelings-legend-dot.is-warning{background:#e9ad41;}
+.fenix-fuelings-legend-dot.is-critical{background:#e56560;}
+.fenix-fuelings-history .fenix-fuelings-table-tip{
+  margin-top:11px;max-width:1100px;line-height:1.65;
+}
+@media(max-width:720px){
+  .fenix-fuelings-history-table{min-width:1090px!important;}
+  .fenix-fuelings-avg-badge{min-width:112px;padding:7px 9px;}
+  .fenix-fuelings-history-legend{gap:8px 13px;}
+}
