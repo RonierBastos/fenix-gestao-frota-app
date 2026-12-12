@@ -45,6 +45,14 @@ function tankStatusLabel(record){
   if(status==='assumed_partial')return 'Parcial presumido (histórico)';
   return record?.exclude_from_adjusted_average ? 'Não informado · intervalo suspeito' : 'Não informado';
 }
+
+const defaultAlertLimits={
+  KZS2C28:{min:4.50,max:9.50},
+  SRJ0J93:{min:5.50,max:12.00},
+  SQZ0G45:{min:6.00,max:15.00}
+};
+function alertDefaults(plate){return defaultAlertLimits[String(plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'')]||{min:4,max:15};}
+function formatKmL(value){return Number(value).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km/L';}
 function localDateTimeInput(value){
   const date=new Date(value);
   if(!Number.isFinite(date.getTime()))return currentLocalDateTime();
@@ -78,6 +86,12 @@ function App(){
   const [authBusy,setAuthBusy]=useState(false);
   const [fuelings,setFuelings]=useState([]);
   const [isFuelingAdmin,setIsFuelingAdmin]=useState(false);
+
+  const [alertSettings,setAlertSettings]=useState([]);
+  const [alertDrafts,setAlertDrafts]=useState({});
+  const [alertSavingVehicle,setAlertSavingVehicle]=useState(null);
+  const [alertLoadError,setAlertLoadError]=useState('');
+  const [alertVehicleFilter,setAlertVehicleFilter]=useState('Todos');
   const [editingFueling,setEditingFueling]=useState(null);
   const [editFuelingForm,setEditFuelingForm]=useState(null);
   const [replacementReceipt,setReplacementReceipt]=useState(null);
@@ -127,6 +141,51 @@ function App(){
    });
    return ()=>{active=false};
  },[session?.user?.id]);
+
+ async function loadAlertSettings(){
+   if(!supabase||!session)return;
+   const {data,error}=await supabase.from('fenix_fuel_alert_settings')
+     .select('vehicle_id,min_km_l,max_km_l');
+   if(error){setAlertLoadError('Não foi possível carregar os limites: '+error.message);return;}
+   setAlertLoadError('');
+   setAlertSettings(data||[]);
+   setAlertDrafts(Object.fromEntries((data||[]).map(item=>[item.vehicle_id,{
+     min:String(item.min_km_l),max:String(item.max_km_l)
+   }])));
+ }
+ useEffect(()=>{
+   if(supabase&&session)loadAlertSettings();
+   else{setAlertSettings([]);setAlertDrafts({});}
+ },[session?.user?.id,page]);
+ async function saveAlertSettings(e,vehicle){
+   e.preventDefault();
+   if(!supabase||!session||!isFuelingAdmin){
+     notify('Somente o administrador pode alterar os limites de consumo.');return;
+   }
+   const current=alertSettings.find(s=>s.vehicle_id===vehicle.id);
+   const initial=alertDefaults(vehicle.plate);
+   const draft=alertDrafts[vehicle.id]||{
+     min:String(current?.min_km_l??initial.min),
+     max:String(current?.max_km_l??initial.max)
+   };
+   const min=Number(String(draft.min).replace(',','.'));
+   const max=Number(String(draft.max).replace(',','.'));
+   if(!Number.isFinite(min)||!Number.isFinite(max)||min<=0||min>=max||max>100){
+     notify('Confira os limites: mínimo maior que zero e inferior ao máximo (até 100 km/L).');return;
+   }
+   setAlertSavingVehicle(vehicle.id);
+   const {data,error}=await supabase.from('fenix_fuel_alert_settings')
+     .upsert({
+       vehicle_id:vehicle.id,min_km_l:min,max_km_l:max,
+       updated_at:new Date().toISOString(),updated_by:session.user.id
+     },{onConflict:'vehicle_id'})
+     .select('vehicle_id,min_km_l,max_km_l').single();
+   setAlertSavingVehicle(null);
+   if(error){notify('Não foi possível salvar os parâmetros: '+error.message);return;}
+   setAlertSettings(old=>[...old.filter(item=>item.vehicle_id!==vehicle.id),data]);
+   setAlertDrafts(old=>({...old,[vehicle.id]:{min:String(data.min_km_l),max:String(data.max_km_l)}}));
+   notify('Limites de '+vehicle.plate+' atualizados. Alertas recalculados sem modificar os abastecimentos.');
+ }
  async function loadVehicles(){if(!supabase||!session)return;const {data,error}=await supabase.from('vehicles').select('*').order('plate');if(error){notify('Não foi possível carregar veículos: '+error.message);return}setVehicles(data||[])}
   async function loadFuelings(){if(!supabase||!session)return;const {data,error}=await supabase.from('fuelings').select('*, vehicles(plate, model)').is('deleted_at',null).order('created_at',{ascending:false});if(error){notify('Não foi possível carregar abastecimentos: '+error.message);return}setFuelings((data||[]).slice().sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))))}
   // O KM atual é calculado a partir do abastecimento mais recente, não do cadastro do veículo.
@@ -146,6 +205,54 @@ function App(){
     return new Map([...latest].map(([vehicleId,record])=>[vehicleId,record.km]));
   },[fuelings]);
   const filteredFuelings=useMemo(()=>fuelings.filter(f=>{const d=new Date(fuelingTime(f));const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;const vehicleMatch=historyVehicleFilter==='Todos'||f.vehicle_id===historyVehicleFilter;const startMatch=!historyStartDate||date>=historyStartDate;const endMatch=!historyEndDate||date<=historyEndDate;return vehicleMatch&&startMatch&&endMatch}),[fuelings,historyVehicleFilter,historyStartDate,historyEndDate]);
+
+  // Alertas informativos calculados com lançamentos reais; Arla-32 não entra no km/L.
+  // Um tanque parcial pode distorcer o valor aparente: isso NÃO comprova falha mecânica.
+  const alertEvents=useMemo(()=>{
+    const results=[];
+    const fuelTypes=['Diesel S10','Diesel S500','Gasolina','Etanol','GNV'];
+    for(const vehicle of vehicles){
+      const stored=alertSettings.find(s=>s.vehicle_id===vehicle.id);
+      const defaults=alertDefaults(vehicle.plate);
+      const min=Number(stored?.min_km_l??defaults.min),max=Number(stored?.max_km_l??defaults.max);
+      const rows=fuelings.filter(f=>f.vehicle_id===vehicle.id&&!f.deleted_at&&fuelTypes.includes(f.fuel_type)
+         &&Number.isFinite(Number(f.odometer))&&Number.isFinite(new Date(fuelingTime(f)).getTime()))
+        .slice().sort((a,b)=>new Date(fuelingTime(a))-new Date(fuelingTime(b))||
+          String(a.id).localeCompare(String(b.id)));
+      for(let i=1;i<rows.length;i++){
+        const previous=rows[i-1],record=rows[i];
+        const oldKm=Number(previous.odometer),newKm=Number(record.odometer);
+        const distance=newKm-oldKm;
+        const base={
+          id:String(record.id),vehicleId:vehicle.id,plate:vehicle.plate,
+          date:new Date(fuelingTime(record)),oldKm,newKm,distance,liters:Number(record.liters),
+          fuelType:record.fuel_type
+        };
+        if(distance<=0){
+          results.push({...base,kind:'km',severity:'critical',
+            title:distance<0?'Quilometragem menor que a anterior':'Quilometragem repetida',
+            message:'Confira as fotos do hodômetro e as datas dos dois registros. A diferença é '+distance.toLocaleString('pt-BR')+' km.'});
+          continue;
+        }
+        // Não comparar volumes de combustíveis diferentes.
+        if(record.fuel_type!==previous.fuel_type||!(Number(record.liters)>0))continue;
+        const average=distance/Number(record.liters);
+        if(average<min){
+          results.push({...base,kind:'high-consumption',severity:'critical',average,limit:min,
+            title:'Consumo excessivo de combustível',
+            message:'O consumo aparente ficou abaixo do mínimo configurado. Pode ser um abastecimento parcial ou um dado incorreto.'});
+        }else if(average>max){
+          results.push({...base,kind:'unusually-low-consumption',severity:'warning',average,limit:max,
+            title:'Consumo anormalmente baixo de combustível',
+            message:'O km/L aparente ficou acima do máximo configurado. Confira se os tanques eram cheios e se todos os abastecimentos foram registrados.'});
+        }
+      }
+    }
+    return results.sort((a,b)=>b.date-a.date);
+  },[vehicles,fuelings,alertSettings]);
+  const filteredAlertEvents=useMemo(()=>alertEvents.filter(a=>
+    alertVehicleFilter==='Todos'||a.vehicleId===alertVehicleFilter
+  ),[alertEvents,alertVehicleFilter]);
   const filteredFuelingTotal=useMemo(()=>filteredFuelings.reduce((sum,f)=>sum+Number(f.total_amount||0),0),[filteredFuelings]);
   // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
   const consumptionSummary=useMemo(()=>{
@@ -500,7 +607,7 @@ function App(){
    <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
  </section></main>;
  return <div className="app-shell fenix-premium-shell">
-  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&needs>0&&<em>{needs}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
+  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertEvents.length>0&&<em>{alertEvents.length>99?'99+':alertEvents.length}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
  <main className="main"><header className="topbar fenix-topbar">
   <button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Abrir menu"><Menu/></button>
   <div className="fenix-topbar-title"><span className="fenix-topbar-overline">FÊNIX AUTO SOCORRO</span><b>{page==='Painel'?'Painel de Controle':page}</b></div>
@@ -519,6 +626,12 @@ function App(){
     <article className="fenix-kpi fenix-kpi-orange"><div className="fenix-kpi-head"><Fuel size={28}/><span>Abastecimentos</span></div><strong>{fuelingsThisMonth.length}</strong><small>Este mês</small></article>
     <article className="fenix-kpi fenix-kpi-charcoal"><div className="fenix-kpi-head"><Wrench size={28}/><span>Veículos em atenção</span></div><strong>{needs}</strong><small>Manutenção próxima / em andamento</small></article>
     <article className="fenix-kpi fenix-kpi-orange"><div className="fenix-kpi-head"><FileText size={28}/><span>Custo mensal</span></div><strong className="fenix-kpi-money">{money(costThisMonth)}</strong><small>Abastecimentos deste mês</small></article>
+  </div>
+
+  <div className="fenix-alert-dashboard-note">
+    <Bell size={19}/>
+    <div><b>{alertEvents.length} ocorrência(s) para conferir</b><small>Alertas calculados pelo histórico de abastecimentos; não representam falha comprovada.</small></div>
+    <button type="button" className="secondary" onClick={()=>setPage('Alertas')}>Ver alertas</button>
   </div>
   <div className="fenix-analytics-grid">
     <article className="fenix-dash-panel fenix-line-panel">
@@ -596,7 +709,99 @@ function App(){
     </>}</section>}
  {page==='Manutenção'&&<Coming title="Manutenção preventiva" desc="A estrutura do módulo será ligada ao histórico de quilometragem dos veículos." items={['Programação por km ou data','Alertas preventivos e manutenção vencida','Histórico de serviços, peças e custos']} online={onlineMode}/>}
  {page==='Relatórios'&&<Coming title="Relatórios" desc="Relatórios por período e por veículo serão habilitados após a estrutura de dados operacional." items={['Visões diária, mensal e anual','Custos de combustível e manutenção','Exportação para Excel e PDF']} online={onlineMode}/>}
- {page==='Alertas'&&<Coming title="Central de alertas" desc="Os alertas reais serão configurados após a manutenção preventiva e os agendamentos de servidor." items={['Avisos dentro do sistema','Manutenção próxima ou vencida','WhatsApp ficará para uma fase posterior']} online={onlineMode}/>}
+ 
+ {page==='Alertas'&&<section className="content fenix-alert-center">
+   <div className="page-heading">
+     <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Central de Alertas</h1>
+       <p className="muted">Limites personalizados de km/L para cada veículo, com conferência automática do histórico.</p>
+     </div>
+     <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();}}>Atualizar</button>
+   </div>
+   <div className="fenix-alert-stats">
+     <div className="panel"><small>Ocorrências no histórico</small><strong>{alertEvents.length}</strong></div>
+     <div className="panel"><small>Quilometragem irregular</small><strong>{alertEvents.filter(a=>a.kind==='km').length}</strong></div>
+     <div className="panel"><small>Consumo excessivo (km/L baixo)</small><strong>{alertEvents.filter(a=>a.kind==='high-consumption').length}</strong></div>
+     <div className="panel"><small>Consumo anormalmente baixo (km/L alto)</small><strong>{alertEvents.filter(a=>a.kind==='unusually-low-consumption').length}</strong></div>
+   </div>
+   <div className="panel">
+     <div className="panel-heading"><div><h2>Parâmetros de consumo por veículo</h2>
+       <p>O valor mínimo alerta quando há <b>consumo excessivo</b> (poucos km/L). O máximo alerta quando há <b>consumo anormalmente baixo</b> (muitos km/L).</p>
+     </div></div>
+     {alertLoadError&&<div className="fenix-alert-error" role="alert">{alertLoadError}</div>}
+     <div className="fenix-alert-config-grid">
+       {vehicles.map(vehicle=>{
+         const stored=alertSettings.find(s=>s.vehicle_id===vehicle.id);
+         const defaults=alertDefaults(vehicle.plate);
+         const draft=alertDrafts[vehicle.id]||{
+           min:String(stored?.min_km_l??defaults.min),
+           max:String(stored?.max_km_l??defaults.max)
+         };
+         return <form key={vehicle.id} className="fenix-alert-config-card" onSubmit={e=>saveAlertSettings(e,vehicle)}>
+           <div className="fenix-alert-config-name"><Truck size={19}/><b>{vehicle.plate}</b>
+             <span>{vehicle.model}</span>
+           </div>
+           <div className="fenix-alert-config-inputs">
+             <label>Mínimo de km/L
+               <input type="number" min="0.01" max="99.99" step="0.01" required
+                 disabled={!isFuelingAdmin||!!alertSavingVehicle||!!alertLoadError}
+                 value={draft.min}
+                 onChange={e=>setAlertDrafts(old=>({...old,[vehicle.id]:{...draft,min:e.target.value}}))}/>
+               <small>Abaixo: consumo excessivo</small>
+             </label>
+             <label>Máximo de km/L
+               <input type="number" min="0.02" max="100" step="0.01" required
+                 disabled={!isFuelingAdmin||!!alertSavingVehicle||!!alertLoadError}
+                 value={draft.max}
+                 onChange={e=>setAlertDrafts(old=>({...old,[vehicle.id]:{...draft,max:e.target.value}}))}/>
+               <small>Acima: consumo anormalmente baixo</small>
+             </label>
+           </div>
+           <div className="fenix-alert-config-footer">
+             <small>{stored?'Configuração salva na nuvem':'Sugestão inicial · ainda não salva'}</small>
+             {isFuelingAdmin&&<button type="submit" className="primary" disabled={!!alertSavingVehicle||!!alertLoadError}>
+               {alertSavingVehicle===vehicle.id?'Salvando…':'Salvar parâmetros'}
+             </button>}
+           </div>
+         </form>;
+       })}
+     </div>
+     <p className="fenix-alert-footnote">Somente administradores podem alterar os limites. Os avisos são indicativos; tanque parcial, quilometragem ou abastecimento ausente podem distorcer o km/L. <strong>Alterar estes parâmetros não exclui abastecimentos nem muda a regra independente de média ajustada do SQZ0G45 (acima de 15 km/L).</strong></p>
+   </div>
+   <div className="panel">
+     <div className="panel-heading"><div><h2>Ocorrências identificadas</h2>
+       <p>Comparação entre abastecimentos consecutivos do mesmo veículo; Arla-32 não participa do cálculo de km/L.</p>
+     </div></div>
+     <div className="filters fenix-alert-filter">
+       <label>Veículo
+         <select value={alertVehicleFilter} onChange={e=>setAlertVehicleFilter(e.target.value)}>
+           <option value="Todos">Todos os veículos</option>
+           {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
+         </select>
+       </label>
+       <span className="result-count">{filteredAlertEvents.length} ocorrência(s)</span>
+     </div>
+     {filteredAlertEvents.length===0?<div className="empty">Nenhuma divergência encontrada com os parâmetros atuais.</div>:
+       <div className="fenix-alert-list">
+         {filteredAlertEvents.map((item,index)=><article key={item.id+'-'+item.kind+'-'+index}
+           className={'fenix-alert-item '+(item.severity==='critical'?'fenix-alert-critical':'fenix-alert-warning')}>
+           <span className="fenix-alert-status"><AlertTriangle size={18}/>
+             {item.kind==='km'?'KM inconsistente':item.kind==='high-consumption'?'Consumo excessivo':'Consumo muito baixo'}
+           </span>
+           <div className="fenix-alert-item-body">
+             <strong>{item.plate} · {item.title}</strong>
+             <p>{item.message}</p>
+             <small>{item.date.toLocaleString('pt-BR')} · {item.fuelType} ·
+               {item.oldKm.toLocaleString('pt-BR')} → {item.newKm.toLocaleString('pt-BR')} km
+               {item.average!==undefined&&<> · <b>{formatKmL(item.average)}</b> · Limite: {formatKmL(item.limit)}</>}
+             </small>
+           </div>
+           <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter(item.vehicleId);setHistoryStartDate('');setHistoryEndDate('');setPage('Abastecimentos');}}>Ver histórico</button>
+         </article>)}
+       </div>}
+     <p className="fenix-alert-footnote">Os alertas são recalculados quando os parâmetros ou os abastecimentos mudam. Não são exclusões, penalidades nem diagnósticos. Nesta etapa, ainda não há confirmação/encerramento individual de alertas.</p>
+   </div>
+ </section>}
+}
  <footer className="footer">Fênix Auto Socorro · Gestão de Frota <span>Primeira etapa: cadastro de veículos</span></footer></main>
  {mobileNav&&<button className="scrim" aria-label="Fechar menu" onClick={()=>setMobileNav(false)}/>}
  {showForm&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false)}}><section className="modal"><div className="modal-heading"><div><p className="eyebrow">FROTA</p><h2>{editing?'Editar veículo':'Cadastrar veículo'}</h2><p className="muted">Os campos com * são obrigatórios.</p></div><button className="icon-btn" onClick={()=>setShowForm(false)}><X/></button></div><form className="vehicle-form" onSubmit={saveVehicle}><label>Placa *<input autoFocus value={form.plate} onChange={e=>setForm({...form,plate:e.target.value.toUpperCase()})} placeholder="ABC1D23" maxLength={8} required/></label><label>Modelo *<input value={form.model} onChange={e=>setForm({...form,model:e.target.value})} placeholder="Ex.: Iveco Daily" required/></label><label>Tipo de veículo<select value={form.kind} onChange={e=>setForm({...form,kind:e.target.value})}><option>Guincho leve</option><option>Guincho pesado</option><option>Carro</option><option>Moto</option><option>Outros</option></select></label><label>Combustível principal<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label><label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select></label><label className="full">Observações<textarea rows="3" value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Informações úteis sobre o veículo (opcional)"/></label><div className="form-actions"><button type="button" className="secondary" onClick={()=>setShowForm(false)}>Cancelar</button><button disabled={busy} className="primary">{busy?'Salvando…':editing?'Salvar alterações':'Cadastrar veículo'}</button></div></form></section></div>}
