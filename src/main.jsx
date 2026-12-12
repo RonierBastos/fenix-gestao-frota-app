@@ -861,6 +861,7 @@ function App(){
     setEditingFueling(record);
     setEditFuelingForm({
       vehicle_id:record.vehicle_id,
+      driver_id:record.driver_id||'',
       odometer:String(record.odometer??''),
       liters:String(record.liters??''),
       unit_price:fuelingUnitPrice(record)==null?'':String(fuelingUnitPrice(record)),
@@ -913,6 +914,7 @@ function App(){
         station:f.station.trim(),notes:f.notes.trim(),full_tank:['full','assumed_full'].includes(f.tank_fill_status),tank_fill_status:f.tank_fill_status,
         correction_reason:f.correction_reason.trim()
       };
+      if(isFuelingAdmin)changes.driver_id=f.driver_id||null;
       const uploadReplacement=async(file,kind)=>{
         const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
         const path=`${session.user.id}/${Date.now()}-${crypto.randomUUID()}-correcao-${kind}-${safeName}`;
@@ -1129,8 +1131,21 @@ function App(){
       });
     return()=>{disposed=true};
   },[session?.user?.id,isFuelingAdmin,isManager]);
+  const abbreviatedDriverName=(name)=>{
+    const full=String(name||'').trim().replace(/\s+/g,' ');
+    if(!full)return 'Não identificado';
+    const parts=full.split(' ');
+    if(parts.length<=2)return full;
+    const normalized=full.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+    if(normalized.includes('ERICK')&&normalized.includes('CANANEA'))return parts[0]+' Cananea';
+    if(normalized.includes('GABRIEL')&&normalized.includes('MARTINS'))return parts[0]+' Martins';
+    if(normalized.includes('ATILA')&&normalized.includes('LIMA'))return parts[0]+' Lima';
+    const particles=new Set(['DA','DE','DO','DAS','DOS','E']);
+    const surname=[...parts].reverse().find(word=>!particles.has(word.toUpperCase())&&word!==parts[0])||parts[parts.length-1];
+    return parts[0]+' '+surname;
+  };
   const driverNameById=(id)=>id
-    ?(fuelingDriverOptions.find(p=>p.id===id)?.full_name||'Motorista não localizado')
+    ?abbreviatedDriverName(fuelingDriverOptions.find(p=>p.id===id)?.full_name||'Motorista não localizado')
     :'Não identificado';
   const assignDriverToFuelings=async(ids,driverId)=>{
     if(!isFuelingAdmin||!supabase||!session?.user||!ids?.length)return;
@@ -1596,36 +1611,12 @@ function App(){
         </div>
         <span className="fenix-fuelings-history-count">{filteredFuelings.length} registro(s) no período</span>
       </div>
-      {isFuelingAdmin&&filteredFuelings.length>0&&<div className="fenix-driver-assign-toolbar" style={{
-         display:'flex',flexWrap:'wrap',alignItems:'center',gap:12,padding:'14px 16px',margin:'0 12px 14px',
-         border:'1px solid var(--fx-border)',borderRadius:12,background:'var(--fx-surface-alt)'
-       }}>
-         <strong style={{fontSize:13}}>Atribuição de motoristas</strong>
-         <small>{selectedFuelingForDriver.size} selecionado(s) — marque os registros para atribuir em lote.</small>
-         <select aria-label="Motorista para registros selecionados" value={bulkFuelingDriver} disabled={assigningFuelingDriver}
-          onChange={e=>setBulkFuelingDriver(e.target.value)} style={{minWidth:180,maxWidth:310}}>
-           <option value="">Selecione um motorista</option>
-           {fuelingDriverOptions.map(p=><option value={p.id} key={p.id}>{p.full_name}{p.active?'':' (inativo)'}</option>)}
-         </select>
-         <button type="button" className="primary" disabled={assigningFuelingDriver||!bulkFuelingDriver||selectedFuelingForDriver.size===0}
-           onClick={()=>{const ids=[...selectedFuelingForDriver];if(window.confirm('Atribuir '+ids.length+' abastecimento(s) ao motorista '+driverNameById(bulkFuelingDriver)+'?'))assignDriverToFuelings(ids,bulkFuelingDriver);}}>
-           {assigningFuelingDriver?'Salvando…':'Atribuir selecionados'}
-         </button>
-         <button type="button" className="secondary" disabled={assigningFuelingDriver||selectedFuelingForDriver.size===0}
-           onClick={()=>setSelectedFuelingForDriver(new Set())}>Limpar seleção</button>
-       </div>}
       {filteredFuelings.length===0?
         <div className="empty">Nenhum abastecimento neste período. Escolha outro mês, altere as datas ou selecione "Todo o histórico".</div>:
         <div className="table-wrap fenix-fuelings-table-wrap" role="region"
           aria-label="Histórico de abastecimentos - role para o lado em telas pequenas" tabIndex={0}>
           <table className="fenix-fuelings-history-table">
             <thead><tr>
-              {isFuelingAdmin&&<th><input type="checkbox" aria-label="Selecionar todos da página"
-                 checked={pagedFuelings.length>0&&pagedFuelings.every(f=>selectedFuelingForDriver.has(String(f.id)))}
-                 onChange={e=>{const next=new Set(selectedFuelingForDriver);
-                   pagedFuelings.forEach(f=>e.target.checked?next.add(String(f.id)):next.delete(String(f.id)));
-                   setSelectedFuelingForDriver(next);
-                 }}/></th>}
                <th>Data / hora</th><th>Veículo</th><th>Motorista</th><th>KM</th><th>Combustível / tanque</th>
               <th className="fenix-fuelings-number">Quantidade</th>
               <th>Média</th>
@@ -1633,23 +1624,13 @@ function App(){
               <th>Ações</th>
             </tr></thead>
             <tbody>{pagedFuelings.map(f=><tr key={f.id}>
-               {isFuelingAdmin&&<td><input type="checkbox" aria-label={'Selecionar abastecimento de '+(f.vehicles?.plate||'veículo')}
-                 checked={selectedFuelingForDriver.has(String(f.id))} disabled={assigningFuelingDriver}
-                 onChange={e=>setSelectedFuelingForDriver(old=>{const next=new Set(old);
-                   e.target.checked?next.add(String(f.id)):next.delete(String(f.id));return next;})}/></td>}
               <td className="fenix-fuelings-date">
                 <strong>{new Date(fuelingTime(f)).toLocaleDateString('pt-BR')}</strong>
                 <small>{new Date(fuelingTime(f)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</small>
               </td>
               <td><b>{f.vehicles?.plate||vehicles.find(v=>v.id===f.vehicle_id)?.plate||'—'}</b>
                 <small>{f.vehicles?.model||vehicles.find(v=>v.id===f.vehicle_id)?.model||''}</small></td>
-               <td>{isFuelingAdmin?<select aria-label={'Motorista responsável no abastecimento de '+(f.vehicles?.plate||'veículo')}
-                value={f.driver_id||''} disabled={assigningFuelingDriver}
-                onChange={e=>assignDriverToFuelings([String(f.id)],e.target.value)}
-                style={{minWidth:155,maxWidth:240,fontSize:12}}>
-                <option value="">Não identificado</option>
-                {fuelingDriverOptions.map(p=><option key={p.id} value={p.id}>{p.full_name}{p.active?'':' (inativo)'}</option>)}
-               </select>:<span>{driverNameById(f.driver_id)}</span>}</td>
+               <td><span title={fuelingDriverOptions.find(p=>p.id===f.driver_id)?.full_name||'Motorista não identificado'}>{driverNameById(f.driver_id)}</span></td>
               <td className="fenix-fuelings-km">{Number(f.odometer).toLocaleString('pt-BR')} km</td>
               <td><div className="fenix-fuelings-fuel-stack">
                 <span className="fenix-fuelings-fuel-tag" style={{color:'inherit',background:'transparent',borderColor:'transparent'}}>{f.fuel_type}</span>
@@ -1988,6 +1969,14 @@ function App(){
    <section className="modal fenix-admin-fueling-modal" role="dialog" aria-modal="true" aria-label="Editar abastecimento">
      <div className="modal-heading"><div><p className="eyebrow">CORREÇÃO AUDITADA</p><h2>Editar abastecimento</h2><p className="muted">Corrija os dados e registre o motivo. As fotos anteriores são preservadas para auditoria.</p></div><button type="button" className="icon-btn" disabled={busy} onClick={()=>setEditingFueling(null)} aria-label="Fechar edição"><X/></button></div>
      <form className="vehicle-form" onSubmit={saveEditedFueling}>
+       {isFuelingAdmin&&<label>Motorista responsável
+         <select value={editFuelingForm.driver_id||''}
+           onChange={e=>setEditFuelingForm(previous=>({...previous,driver_id:e.target.value}))}>
+           <option value="">Não identificado</option>
+           {fuelingDriverOptions.map(p=><option key={p.id} value={p.id}>{abbreviatedDriverName(p.full_name)}{p.active?'':' (inativo)'}</option>)}
+         </select>
+         <small>Altere o motorista somente nesta edição. A mudança fica registrada na auditoria.</small>
+       </label>}
        <label>Veículo *<select required value={editFuelingForm.vehicle_id} onChange={e=>setEditFuelingForm({...editFuelingForm,vehicle_id:e.target.value})}>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
        <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={editFuelingForm.odometer} onChange={e=>setEditFuelingForm({...editFuelingForm,odometer:e.target.value})}/></label>
        <label>Combustível *<select required value={editFuelingForm.fuel_type} onChange={e=>setEditFuelingForm({...editFuelingForm,fuel_type:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label>
