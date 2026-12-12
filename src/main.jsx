@@ -344,7 +344,7 @@ function App(){
    try{
      const fd=new FormData(e.currentTarget);
      const email=String(fd.get('email')||'').trim();
-     const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+'/'});
+     const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+import.meta.env.BASE_URL});
      if(error)throw error;
      setAuthNotice('Se o e-mail estiver cadastrado, você receberá um link para redefinir sua senha. Abra o link neste mesmo computador, com a Fênix ligada.');
    }catch(error){setAuthNotice('Erro ao solicitar recuperação: '+(error.message||'erro desconhecido'));}
@@ -452,7 +452,7 @@ function App(){
  </button>;
  if(!authReady)return <div className="loading">Carregando Fênix Gestão…</div>;
  if(onlineMode&&recoveringPassword)return <main className="auth-screen fenix-auth-screen"><BrandHero/><section className="auth-card fenix-auth-card"><div className="fenix-login-theme">{themeToggle}</div>
-   <div className="fenix-login-brand"><span className="fenix-logo-pair fenix-login-logo"><img className="fenix-logo-light" src="/fenix-logo-claro.png" alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src="/fenix-logo-escuro.png" alt="Fênix Auto Socorro"/></span></div><p className="eyebrow">SISTEMA DE GESTÃO DE FROTA</p>
+   <div className="fenix-login-brand"><span className="fenix-logo-pair fenix-login-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span></div><p className="eyebrow">SISTEMA DE GESTÃO DE FROTA</p>
    <h1>Redefinir senha</h1>
    <p className="muted">Digite uma nova senha para sua conta.</p>
    <form onSubmit={updatePassword} className="stack">
@@ -463,7 +463,7 @@ function App(){
    {authNotice&&<p role="alert" style={{color:'#b91c1c',fontSize:14,marginTop:12}}>{authNotice}</p>}
  </section></main>;
  if(onlineMode&&!session)return <main className="auth-screen fenix-auth-screen"><BrandHero/><section className="auth-card fenix-auth-card"><div className="fenix-login-theme">{themeToggle}</div>
-   <div className="fenix-login-brand"><span className="fenix-logo-pair fenix-login-logo"><img className="fenix-logo-light" src="/fenix-logo-claro.png" alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src="/fenix-logo-escuro.png" alt="Fênix Auto Socorro"/></span></div><p className="eyebrow">SISTEMA DE GESTÃO DE FROTA</p><h1>Sistema de Gestão de Frota</h1>
+   <div className="fenix-login-brand"><span className="fenix-logo-pair fenix-login-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span></div><p className="eyebrow">SISTEMA DE GESTÃO DE FROTA</p><h1>Sistema de Gestão de Frota</h1>
    {showForgotPassword ? <>
      <p className="muted">Recuperação de senha: informe seu e-mail cadastrado.</p>
      <form onSubmit={requestPasswordReset} className="stack">
@@ -484,7 +484,7 @@ function App(){
    <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
  </section></main>;
  return <div className="app-shell fenix-premium-shell">
-  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src="/fenix-logo-claro.png" alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src="/fenix-logo-escuro.png" alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&needs>0&&<em>{needs}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
+  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&needs>0&&<em>{needs}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
  <main className="main"><header className="topbar fenix-topbar">
   <button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Abrir menu"><Menu/></button>
   <div className="fenix-topbar-title"><span className="fenix-topbar-overline">FÊNIX AUTO SOCORRO</span><b>{page==='Painel'?'Painel de Controle':page}</b></div>
@@ -623,8 +623,8 @@ function BrandHero(){
  // As fotos são elementos reais da tela (não dependem de background-image).
  // Isso evita que regras globais do projeto ocultem a imagem no login.
  return <div className="fenix-auth-hero" role="img" aria-label="Iveco Tector da Fênix Auto Socorro com um carro sobre a prancha">
-   <img className="fenix-truck-scene fenix-truck-day" src="/fenix-tector-vertical-claro.jpg" alt="" loading="eager" decoding="async"/>
-   <img className="fenix-truck-scene fenix-truck-night" src="/fenix-tector-vertical-escuro.jpg" alt="" loading="eager" decoding="async"/>
+   <img className="fenix-truck-scene fenix-truck-day" src={`${import.meta.env.BASE_URL}fenix-tector-vertical-claro.jpg`} alt="" loading="eager" decoding="async"/>
+   <img className="fenix-truck-scene fenix-truck-night" src={`${import.meta.env.BASE_URL}fenix-tector-vertical-escuro.jpg`} alt="" loading="eager" decoding="async"/>
    <div className="fenix-hero-copy"><span className="fenix-hero-accent"/><b>Gestão completa do seu serviço de <em>auto socorro</em></b></div>
  </div>;
 }
