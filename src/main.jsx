@@ -1535,8 +1535,9 @@ function App(){
           aria-label="Histórico de abastecimentos - role para o lado em telas pequenas" tabIndex={0}>
           <table className="fenix-fuelings-history-table">
             <thead><tr>
-              <th>Data / hora</th><th>Veículo</th><th>KM</th><th>Combustível</th>
+              <th>Data / hora</th><th>Veículo</th><th>KM</th><th>Combustível / tanque</th>
               <th className="fenix-fuelings-number">Quantidade</th>
+              <th>Média</th>
               <th className="fenix-fuelings-number">Valor total</th>
               <th>Ações</th>
             </tr></thead>
@@ -1548,8 +1549,14 @@ function App(){
               <td><b>{f.vehicles?.plate||vehicles.find(v=>v.id===f.vehicle_id)?.plate||'—'}</b>
                 <small>{f.vehicles?.model||vehicles.find(v=>v.id===f.vehicle_id)?.model||''}</small></td>
               <td className="fenix-fuelings-km">{Number(f.odometer).toLocaleString('pt-BR')} km</td>
-              <td><span className={'fenix-fuelings-fuel-tag '+(f.fuel_type==='Arla-32'?'is-arla':'')}>{f.fuel_type}</span></td>
+              <td><div className="fenix-fuelings-fuel-stack">
+                <span className={'fenix-fuelings-fuel-tag '+(f.fuel_type==='Arla-32'?'is-arla':'')}>{f.fuel_type}</span>
+                <FuelTankGauge record={f}/>
+              </div></td>
               <td className="fenix-fuelings-number">{Number(f.liters).toLocaleString('pt-BR',{maximumFractionDigits:3})} {f.fuel_type==='GNV'?'m³':'L'}</td>
+              <td className="fenix-fuelings-efficiency-cell">
+                <FuelingAverageBadge record={f} metric={historyAverageByFueling.get(String(f.id))}/>
+              </td>
               <td className="fenix-fuelings-number fenix-fuelings-money">{Number(f.total_amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td>
               <td><div className="fenix-fuelings-row-actions">
                 <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling({id:String(f.id),kind:'history'})}>
@@ -1578,7 +1585,19 @@ function App(){
             onClick={()=>setHistoryPage(p=>Math.min(historyPageCount,p+1))}>Próxima →</button>
         </div>
       </nav>}
-      <p className="fenix-fuelings-table-tip">No celular, deslize a tabela para o lado. Clique em <b>Detalhes</b> para consultar posto, preço unitário, estado do tanque, observações e fotos do comprovante e hodômetro.</p>
+      <div className="fenix-fuelings-history-legend" aria-label="Legenda das médias de consumo">
+        <span><i className="fenix-fuelings-legend-dot is-good"/> Verde: dentro dos limites</span>
+        <span><i className="fenix-fuelings-legend-dot is-warning"/> Amarelo: perto dos limites</span>
+        <span><i className="fenix-fuelings-legend-dot is-critical"/> Vermelho: abaixo do mínimo ou acima do máximo</span>
+      </div>
+      <p className="fenix-fuelings-table-tip">
+        As faixas usam os limites de consumo definidos em <b>Alertas</b> para cada veículo.
+        A média por abastecimento é <b>aparente</b>: os ciclos sem dois tanques cheios confirmados
+        são estimativas, e abastecimentos parciais podem distorcer o km/L.
+        O símbolo do tanque mostra <b>cheio</b>, <b>parcial</b> ou <b>não informado</b>;
+        os registros antigos presumidos aparecem identificados.
+        No celular, deslize a tabela para o lado. Clique em <b>Detalhes</b> para conferir os dados e as fotos.
+      </p>
     </section>
     </>}</section>}
  {page==='Manutenção'&&<Coming title="Manutenção preventiva" desc="A estrutura do módulo será ligada ao histórico de quilometragem dos veículos." items={['Programação por km ou data','Alertas preventivos e manutenção vencida','Histórico de serviços, peças e custos']} online={onlineMode}/>}
