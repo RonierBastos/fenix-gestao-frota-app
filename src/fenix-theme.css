@@ -1348,3 +1348,63 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
   .fenix-fuelings-price-clickable{transition:none;}
   .fenix-fuelings-price-clickable:hover{transform:none;}
 }
+
+
+/* Abastecimento novo: botão único para informar tanque cheio */
+.app-shell .fenix-new-fueling-panel .fenix-tank-full-toggle{
+  display:flex!important;flex-direction:row!important;
+  align-items:center;gap:12px;flex-wrap:wrap;
+  padding:15px 17px;border-radius:12px;
+  background:var(--fx-surface-alt)!important;
+  border:1px solid var(--fx-border);
+  cursor:pointer;min-height:76px;
+}
+.fenix-tank-full-copy{display:flex;flex:1 1 185px;flex-direction:column;gap:5px;min-width:0;}
+.fenix-tank-full-copy b{font-weight:850;color:var(--fx-ink);font-size:14px;}
+.app-shell .fenix-tank-full-copy small{
+  font-size:11px!important;line-height:1.5;color:var(--fx-muted)!important;
+  font-weight:500;
+}
+.fenix-tank-full-state{
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:800;min-width:58px;padding:6px 9px;
+  border:1px solid var(--fx-border);border-radius:8px;
+  color:var(--fx-muted);background:var(--fx-surface);
+}
+.fenix-tank-full-state.is-full{
+  color:#16975e;border-color:rgba(22,151,94,.28);background:rgba(22,151,94,.10);
+}
+.app-shell .fenix-tank-full-toggle input[type="checkbox"]{
+  appearance:none!important;-webkit-appearance:none!important;
+  display:inline-block!important;position:relative!important;
+  flex:0 0 49px!important;width:49px!important;height:28px!important;
+  margin:0!important;padding:0!important;
+  border:1px solid var(--fx-border)!important;
+  border-radius:99px!important;background:var(--fx-muted)!important;
+  cursor:pointer!important;transition:background-color .15s ease!important;
+}
+.app-shell .fenix-tank-full-toggle input[type="checkbox"]::before{
+  content:"";display:block;position:absolute;top:3px;left:3px;
+  width:20px;height:20px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 4px rgba(0,0,0,.2);transition:transform .15s ease;
+}
+.app-shell .fenix-tank-full-toggle input[type="checkbox"]:checked{
+  background:#209f64!important;border-color:#209f64!important;
+}
+.app-shell .fenix-tank-full-toggle input[type="checkbox"]:checked::before{
+  transform:translateX(20px);
+}
+.app-shell .fenix-tank-full-toggle input[type="checkbox"]:focus-visible{
+  outline:3px solid rgba(255,96,0,.40)!important;outline-offset:3px!important;
+}
+@media(max-width:540px){
+  .app-shell .fenix-new-fueling-panel .fenix-tank-full-toggle{padding:14px;gap:10px;}
+  .fenix-tank-full-copy{flex-basis:calc(100% - 70px);}
+  .fenix-tank-full-state{order:3;margin-left:auto;}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .fenix-tank-full-toggle input[type="checkbox"],
+  .app-shell .fenix-tank-full-toggle input[type="checkbox"]::before{
+    transition:none!important;
+  }
+}
