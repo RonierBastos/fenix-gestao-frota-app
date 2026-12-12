@@ -92,6 +92,7 @@ function App(){
   const [alertSavingVehicle,setAlertSavingVehicle]=useState(null);
   const [alertLoadError,setAlertLoadError]=useState('');
   const [alertVehicleFilter,setAlertVehicleFilter]=useState('Todos');
+  const [alertCategory,setAlertCategory]=useState('abastecimentos');
   const [editingFueling,setEditingFueling]=useState(null);
   const [editFuelingForm,setEditFuelingForm]=useState(null);
   const [replacementReceipt,setReplacementReceipt]=useState(null);
@@ -253,6 +254,15 @@ function App(){
   const filteredAlertEvents=useMemo(()=>alertEvents.filter(a=>
     alertVehicleFilter==='Todos'||a.vehicleId===alertVehicleFilter
   ),[alertEvents,alertVehicleFilter]);
+  // Manutenção: por enquanto apenas status manual no cadastro da frota.
+  // Manutenções programadas e vencidas serão calculadas quando houver dados do módulo.
+  const maintenanceAttention=useMemo(()=>vehicles.filter(v=>
+    v.status==='Manutenção próxima'||v.status==='Em manutenção'
+  ).slice().sort((a,b)=>
+    (a.status==='Manutenção próxima'?0:1)-(b.status==='Manutenção próxima'?0:1)||
+    String(a.plate).localeCompare(String(b.plate))
+  ),[vehicles]);
+  const allAlertCount=alertEvents.length+maintenanceAttention.length;
   const filteredFuelingTotal=useMemo(()=>filteredFuelings.reduce((sum,f)=>sum+Number(f.total_amount||0),0),[filteredFuelings]);
   // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
   const consumptionSummary=useMemo(()=>{
@@ -607,7 +617,7 @@ function App(){
    <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
  </section></main>;
  return <div className="app-shell fenix-premium-shell">
-  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertEvents.length>0&&<em>{alertEvents.length>99?'99+':alertEvents.length}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
+  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&allAlertCount>0&&<em>{allAlertCount>99?'99+':allAlertCount}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
  <main className="main"><header className="topbar fenix-topbar">
   <button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Abrir menu"><Menu/></button>
   <div className="fenix-topbar-title"><span className="fenix-topbar-overline">FÊNIX AUTO SOCORRO</span><b>{page==='Painel'?'Painel de Controle':page}</b></div>
@@ -630,7 +640,7 @@ function App(){
 
   <div className="fenix-alert-dashboard-note">
     <Bell size={19}/>
-    <div><b>{alertEvents.length} ocorrência(s) para conferir</b><small>Alertas calculados pelo histórico de abastecimentos; não representam falha comprovada.</small></div>
+    <div><b>{alertEvents.length} alerta(s) de abastecimento · {maintenanceAttention.length} veículo(s) em atenção para manutenção</b><small>Abastecimentos: consumo e KM · Manutenções: status informado no cadastro da frota.</small></div>
     <button type="button" className="secondary" onClick={()=>setPage('Alertas')}>Ver alertas</button>
   </div>
   <div className="fenix-analytics-grid">
@@ -713,10 +723,23 @@ function App(){
  {page==='Alertas'&&<section className="content fenix-alert-center">
    <div className="page-heading">
      <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Central de Alertas</h1>
-       <p className="muted">Limites personalizados de km/L para cada veículo, com conferência automática do histórico.</p>
+       <p className="muted">Abastecimentos e manutenções organizados em áreas separadas para facilitar a conferência.</p>
      </div>
-     <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();}}>Atualizar</button>
+     <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();loadVehicles();}}>Atualizar</button>
    </div>
+   <div className="fenix-alert-tabs" aria-label="Categorias de alertas">
+     <button type="button" aria-pressed={alertCategory==='abastecimentos'}
+       className={alertCategory==='abastecimentos'?'selected':''}
+       onClick={()=>setAlertCategory('abastecimentos')}>
+       <Fuel size={20}/><span>Abastecimentos</span><strong>{alertEvents.length}</strong>
+     </button>
+     <button type="button" aria-pressed={alertCategory==='manutencoes'}
+       className={alertCategory==='manutencoes'?'selected':''}
+       onClick={()=>setAlertCategory('manutencoes')}>
+       <Wrench size={20}/><span>Manutenções</span><strong>{maintenanceAttention.length}</strong>
+     </button>
+   </div>
+   {alertCategory==='abastecimentos'&&<div className="fenix-alert-section" aria-label="Alertas de abastecimentos">
    <div className="fenix-alert-stats">
      <div className="panel"><small>Ocorrências no histórico</small><strong>{alertEvents.length}</strong></div>
      <div className="panel"><small>Quilometragem irregular</small><strong>{alertEvents.filter(a=>a.kind==='km').length}</strong></div>
@@ -800,6 +823,42 @@ function App(){
        </div>}
      <p className="fenix-alert-footnote">Os alertas são recalculados quando os parâmetros ou os abastecimentos mudam. Não são exclusões, penalidades nem diagnósticos. Nesta etapa, ainda não há confirmação/encerramento individual de alertas.</p>
    </div>
+   </div>}
+   {alertCategory==='manutencoes'&&<div className="fenix-alert-section" aria-label="Alertas de manutenções">
+     <div className="fenix-alert-stats fenix-maintenance-stats">
+       <div className="panel"><small>Veículos em atenção</small><strong>{maintenanceAttention.length}</strong></div>
+       <div className="panel"><small>Manutenção próxima</small><strong>{maintenanceAttention.filter(v=>v.status==='Manutenção próxima').length}</strong></div>
+       <div className="panel"><small>Em manutenção</small><strong>{maintenanceAttention.filter(v=>v.status==='Em manutenção').length}</strong></div>
+     </div>
+     <div className="panel">
+       <div className="panel-heading"><div><h2>Veículos em atenção para manutenção</h2>
+         <p>Esta lista considera os status <b>Manutenção próxima</b> e <b>Em manutenção</b> informados no cadastro da frota.</p>
+       </div></div>
+       {maintenanceAttention.length===0?
+         <div className="empty">Nenhum veículo está marcado como manutenção próxima ou em manutenção.</div>:
+         <div className="fenix-maintenance-alert-list">
+           {maintenanceAttention.map(vehicle=><article key={vehicle.id} className="fenix-maintenance-alert-item">
+             <span className={'fenix-maintenance-alert-icon '+(vehicle.status==='Manutenção próxima'?'next':'active')}><Wrench size={20}/></span>
+             <div className="fenix-maintenance-alert-info">
+               <strong>{vehicle.plate} · {vehicle.model}</strong>
+               <span className="fenix-maintenance-alert-pill">{vehicle.status}</span>
+               <small>{vehicle.status==='Manutenção próxima'
+                 ?'Atenção: o cadastro indica que a manutenção está próxima.'
+                 :'Em andamento: veículo marcado como em manutenção.'}</small>
+               {vehicle.notes&&<p>Observações do cadastro: {vehicle.notes}</p>}
+             </div>
+             <button type="button" className="secondary" onClick={()=>{
+               setSearch(vehicle.plate);setStatusFilter('Todos');setPage('Veículos');
+             }}>Ver veículo</button>
+           </article>)}
+         </div>}
+     </div>
+     <div className="panel fenix-maintenance-roadmap">
+       <div><Wrench size={23}/><h2>Alertas preventivos por quilometragem e data</h2></div>
+       <p>O módulo <b>Manutenção</b> ainda está em desenvolvimento. Por enquanto, os avisos desta área vêm apenas dos status cadastrados nos veículos. A Fênix <b>ainda não calcula automaticamente</b> revisões vencidas, troca de óleo ou manutenção por prazo.</p>
+       <p>Quando os planos e serviços dos caminhões estiverem cadastrados, os vencimentos por KM e data aparecerão aqui, separados dos alertas de abastecimento.</p>
+     </div>
+   </div>}
  </section>}
 }
  <footer className="footer">Fênix Auto Socorro · Gestão de Frota <span>Primeira etapa: cadastro de veículos</span></footer></main>
