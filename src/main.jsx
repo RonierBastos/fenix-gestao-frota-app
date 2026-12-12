@@ -2091,7 +2091,7 @@ function TeamPanel({client,admin,manager,notify}){
  <form className="vehicle-form" onSubmit={save}>
  {teamError&&<div role="alert" style={{padding:12,borderRadius:9,border:'1px solid #dc683c',color:'#ff976b',fontWeight:600,gridColumn:'1 / -1'}}>{teamError}</div>}
  <label>Nome completo<input required minLength={3} maxLength={120} value={form.full_name} onChange={e=>setForm(f=>({...f,full_name:e.target.value}))}/></label>
- {!editId&&<><label>E-mail de acesso<input type="email" required value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))}/></label><label>Senha temporária (mínimo 10 caracteres)<input type="password" required minLength={10} value={form.password} onChange={e=>setForm(f=>({...f,password:e.target.value}))}/></label></>}
+ {!editId&&<><label>E-mail de acesso<input type="email" required value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))}/></label><label>Senha temporária (mínimo 6 caracteres)<input type="password" required minLength={6} autoComplete="new-password" value={form.password} onChange={e=>setForm(f=>({...f,password:e.target.value}))}/></label></>}
  <label>Telefone<input value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))}/></label>
  <label>Cargo<input maxLength={80} value={form.job_title} onChange={e=>setForm(f=>({...f,job_title:e.target.value}))}/></label>
  <label>Hierarquia<select value={form.role} onChange={e=>setForm(f=>({...f,role:e.target.value}))}><option value="driver">Motorista</option><option value="manager">Gestor de Pátio</option></select></label>
