@@ -2037,18 +2037,39 @@ function TeamPanel({client,admin,manager,notify}){
  const empty=()=>({full_name:'',email:'',password:'',phone:'',job_title:'',role:'driver',active:true,permissions:{receive_fuel_alerts:true,edit_fueling_once:false,request_maintenance:false,view_reports:false,view_maintenance:false}});
  const flags={receive_fuel_alerts:'Receber alertas (configuração para a próxima etapa)',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
  const [people,setPeople]=useState([]),[teamEvents,setTeamEvents]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
+ const [peopleOpen,setPeopleOpen]=useState(false),[peoplePage,setPeoplePage]=useState(1);
+ const [historyOpen,setHistoryOpen]=useState(false),[historyPage,setHistoryPage]=useState(1),[historyCount,setHistoryCount]=useState(0),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[historyRevision,setHistoryRevision]=useState(0);
+ const staffPages=Math.max(1,Math.ceil(people.length/20));
+ const staffOnPage=people.slice((peoplePage-1)*20,peoplePage*20);
  async function reload(){
   if(!client||!canViewTeam)return;
-  const [peopleResult,auditResult]=await Promise.all([
-    client.from('profiles').select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false}),
-    client.from('fenix_team_audit').select('id,actor_id,member_id,action,before_data,after_data,created_at').order('created_at',{ascending:false}).limit(20)
-  ]);
-  if(peopleResult.error)notify('Falha ao carregar a equipe: '+peopleResult.error.message);
-  else setPeople(peopleResult.data||[]);
-  if(auditResult.error)notify('Falha ao carregar auditoria: '+auditResult.error.message);
-  else setTeamEvents(auditResult.data||[]);
+  const {data,error}=await client.from('profiles')
+    .select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false});
+  if(error)notify('Falha ao carregar a equipe: '+error.message);
+  else setPeople(data||[]);
  }
  useEffect(()=>{reload()},[canViewTeam]);
+ useEffect(()=>{if(peoplePage>staffPages)setPeoplePage(staffPages)},[peoplePage,staffPages]);
+ useEffect(()=>{
+   if(!client||!canViewTeam||!historyOpen)return;
+   let cancelled=false;
+   setHistoryLoading(true);setHistoryError('');
+   client.from('fenix_team_audit')
+     .select('id,actor_id,member_id,action,before_data,after_data,created_at',{count:'exact'})
+     .order('created_at',{ascending:false})
+     .order('id',{ascending:false})
+     .range((historyPage-1)*20,historyPage*20-1)
+     .then(({data,error,count})=>{
+       if(cancelled)return;
+       setHistoryLoading(false);
+       if(error){setHistoryError('Não foi possível consultar o histórico: '+error.message);return;}
+       setTeamEvents(data||[]);
+       setHistoryCount(count||0);
+       if(historyPage>1&&count!==null&&(historyPage-1)*20>=count)setHistoryPage(Math.max(1,Math.ceil(count/20)));
+     });
+   return()=>{cancelled=true};
+ },[client,canViewTeam,historyOpen,historyPage,historyRevision]);
+
  function openNew(){setEditId(null);setForm(empty());setTeamError('');setOpened(true)}
  function openEdit(p){setEditId(p.id);setForm({...empty(),...p,permissions:{...empty().permissions,...p.permissions}});setTeamError('');setOpened(true)}
  async function save(e){
@@ -2092,31 +2113,66 @@ function TeamPanel({client,admin,manager,notify}){
     setTeamError(message||error?.message||'Não foi possível salvar o colaborador.');
     return;
    }
-   setOpened(false);notify(data?.message||'Colaborador salvo');reload();
+   setOpened(false);notify(data?.message||'Colaborador salvo');reload();if(historyOpen){setHistoryPage(1);setHistoryRevision(v=>v+1)}
   }catch(ex){setTeamError('Não foi possível concluir o cadastro: '+(ex?.message||'erro de conexão'))}
   finally{setBusy(false)}
  }
  return <section className="content">
  <div className="page-heading"><div><p className="eyebrow">CONTROLE DE ACESSO</p><h1>Equipe</h1><p className="muted">Contas e permissões por colaborador, sem veículo fixo.</p></div>{admin&&<button type="button" className="primary" onClick={openNew}><Plus size={17}/> Novo colaborador</button>}</div>
  {canViewTeam?<div className="panel" style={{padding:20}}><p><b>{people.filter(p=>p.active).length}</b> ativos · <b>{people.filter(p=>p.role==='driver').length}</b> motoristas · <b>{people.filter(p=>p.role==='manager').length}</b> gestores</p>
- <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{people.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{admin&&p.role!=='admin'&&<button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>}</td></tr>)}</tbody></table></div>
- <div style={{marginTop:24,borderTop:'1px solid #8884',paddingTop:18}}>
-   <h3>Histórico de atividades da equipe</h3>
-   <p className="muted">Criação, alterações de permissões e bloqueios registrados automaticamente. Não é possível editar ou apagar esse histórico nesta tela.</p>
-   {teamEvents.length===0?<p className="muted">Nenhuma alteração de equipe registrada até agora.</p>:
-    <div className="table-wrap"><table><thead><tr><th>DATA</th><th>RESPONSÁVEL</th><th>COLABORADOR</th><th>AÇÃO</th><th>ALTERAÇÕES</th></tr></thead><tbody>
-     {teamEvents.map(event=>{
-       const findName=id=>people.find(p=>p.id===id)?.full_name||'Usuário do sistema';
-       const changes=event.action==='create'?'Cadastro da conta':
-         Object.keys(event.after_data||{}).filter(k=>JSON.stringify(event.after_data?.[k])!==JSON.stringify(event.before_data?.[k]))
-           .map(k=>({role:'Hierarquia',active:'Situação',permissions:'Permissões',full_name:'Nome',phone:'Telefone',job_title:'Cargo'}[k]||k)).join(', ')||'Atualização';
-       return <tr key={event.id}><td>{new Date(event.created_at).toLocaleString('pt-BR')}</td>
-        <td>{findName(event.actor_id)}</td><td>{findName(event.member_id)}</td>
-        <td>{({create:'Criou',update:'Editou',disable:'Desativou',enable:'Ativou'})[event.action]||event.action}</td>
-        <td>{changes}</td></tr>;
-     })}
-    </tbody></table></div>}
- </div></div>:<div className="panel"><p>Não foi possível consultar a equipe com sua conta atual.</p></div>}
+
+ <div className="fenix-team-list">
+   <div className="fenix-team-list-heading">
+     <div><h3>Lista de colaboradores</h3><p className="muted">Consulte os motoristas, gestores e suas situações de acesso.</p></div>
+     <button type="button" className="secondary" aria-expanded={peopleOpen}
+       onClick={()=>{setPeopleOpen(value=>!value);setPeoplePage(1)}}>
+       {peopleOpen?'Fechar lista':'Abrir lista'}
+     </button>
+   </div>
+   {peopleOpen&&<>
+     <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{staffOnPage.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{admin&&p.role!=='admin'&&<button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>}</td></tr>)}</tbody></table></div>
+     {people.length===0?<p className="muted">Nenhum colaborador encontrado.</p>:
+       <div className="fenix-team-pagination">
+         <small>{(peoplePage-1)*20+1}–{Math.min(peoplePage*20,people.length)} de {people.length} colaboradores · 20 por página</small>
+         <div><button type="button" className="secondary" disabled={peoplePage===1} onClick={()=>setPeoplePage(p=>Math.max(1,p-1))}>Anterior</button>
+           <span>Página {peoplePage} de {staffPages}</span>
+           <button type="button" className="secondary" disabled={peoplePage>=staffPages} onClick={()=>setPeoplePage(p=>p+1)}>Próxima</button></div>
+       </div>}
+   </>}
+ </div>
+ <div className="fenix-team-list">
+   <div className="fenix-team-list-heading">
+     <div><h3>Histórico de atividades da equipe</h3><p className="muted">Criação, alterações de permissões e bloqueios. Registros protegidos para auditoria.</p></div>
+     <button type="button" className="secondary" aria-expanded={historyOpen}
+       onClick={()=>{setHistoryOpen(value=>!value);setHistoryPage(1)}}>
+       {historyOpen?'Fechar consulta':'Consultar histórico'}
+     </button>
+   </div>
+   {historyOpen&&<>
+     {historyLoading?<p className="muted">Carregando atividades…</p>:
+       historyError?<div role="alert"><p>{historyError}</p><button type="button" className="secondary" onClick={()=>setHistoryRevision(v=>v+1)}>Tentar novamente</button></div>:
+       teamEvents.length===0?<p className="muted">Nenhuma atividade registrada.</p>:
+       <div className="table-wrap"><table><thead><tr><th>DATA</th><th>RESPONSÁVEL</th><th>COLABORADOR</th><th>AÇÃO</th><th>ALTERAÇÕES</th></tr></thead><tbody>
+        {teamEvents.map(event=>{
+          const findName=id=>people.find(p=>p.id===id)?.full_name||'Usuário do sistema';
+          const changes=event.action==='create'?'Cadastro da conta':
+            Object.keys(event.after_data||{}).filter(k=>JSON.stringify(event.after_data?.[k])!==JSON.stringify(event.before_data?.[k]))
+              .map(k=>({role:'Hierarquia',active:'Situação',permissions:'Permissões',full_name:'Nome',phone:'Telefone',job_title:'Cargo'}[k]||k)).join(', ')||'Atualização';
+          return <tr key={event.id}><td>{new Date(event.created_at).toLocaleString('pt-BR')}</td>
+            <td>{findName(event.actor_id)}</td><td>{findName(event.member_id)}</td>
+            <td>{({create:'Criou',update:'Editou',disable:'Desativou',enable:'Ativou'})[event.action]||event.action}</td>
+            <td>{changes}</td></tr>;
+        })}
+       </tbody></table></div>}
+     {!historyLoading&&!historyError&&historyCount>0&&<div className="fenix-team-pagination">
+       <small>{(historyPage-1)*20+1}–{Math.min(historyPage*20,historyCount)} de {historyCount} atividades · 20 por página</small>
+       <div><button type="button" className="secondary" disabled={historyPage===1} onClick={()=>setHistoryPage(p=>Math.max(1,p-1))}>Anterior</button>
+         <span>Página {historyPage} de {Math.max(1,Math.ceil(historyCount/20))}</span>
+         <button type="button" className="secondary" disabled={historyPage>=Math.ceil(historyCount/20)} onClick={()=>setHistoryPage(p=>p+1)}>Próxima</button></div>
+     </div>}
+   </>}
+ </div>
+ </div>:<div className="panel"><p>Não foi possível consultar a equipe com sua conta atual.</p></div>}
  {opened&&admin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpened(false)}}><section className="modal"><div className="modal-heading"><h2>{editId?'Editar colaborador':'Novo colaborador'}</h2><button type="button" className="icon-btn" onClick={()=>setOpened(false)}><X/></button></div>
  <form className="vehicle-form" onSubmit={save}>
  {teamError&&<div role="alert" style={{padding:12,borderRadius:9,border:'1px solid #dc683c',color:'#ff976b',fontWeight:600,gridColumn:'1 / -1'}}>{teamError}</div>}
