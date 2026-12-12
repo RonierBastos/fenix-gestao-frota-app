@@ -195,6 +195,7 @@ function App(){
   const [authBusy,setAuthBusy]=useState(false);
   const [fuelings,setFuelings]=useState([]);
   const [isFuelingAdmin,setIsFuelingAdmin]=useState(false);
+  const [driverEditedFuelingIds,setDriverEditedFuelingIds]=useState(()=>new Set());
 
   const [alertSettings,setAlertSettings]=useState([]);
   const [alertDrafts,setAlertDrafts]=useState({});
@@ -261,7 +262,22 @@ function App(){
   }
  const onlineMode=!!supabase;
  const isDriver=onlineMode&&profile?.role==='driver';
- const canEditFueling=isFuelingAdmin||(profile?.role==='manager'&&profile?.active===true);
+ const isManager=profile?.role==='manager'&&profile?.active===true;
+ const driverCanEditOnce=isDriver&&profile?.active===true&&profile?.permissions?.edit_fueling_once===true;
+ const canEditFueling=isFuelingAdmin||isManager||driverCanEditOnce;
+ const mayEditFueling=(record)=>Boolean(record&&(
+   isFuelingAdmin||isManager||(driverCanEditOnce&&record.created_by===session?.user?.id
+     &&!driverEditedFuelingIds.has(String(record.id)))));
+ useEffect(()=>{
+   let cancelled=false;
+   if(!supabase||!session?.user?.id||!driverCanEditOnce){setDriverEditedFuelingIds(new Set());return}
+   supabase.rpc('fenix_driver_used_fueling_edits').then(({data,error})=>{
+     if(cancelled)return;
+     if(error){console.warn('Não foi possível consultar edições únicas:',error.message);return}
+     setDriverEditedFuelingIds(new Set((data||[]).map(String)));
+   });
+   return()=>{cancelled=true};
+ },[session?.user?.id,driverCanEditOnce]);
  useEffect(()=>{if(!supabase){setAuthReady(true);return} supabase.auth.getSession().then(async({data})=>{setSession(data.session);if(data.session) await loadProfile(data.session.user.id);setAuthReady(true)});const {data:{subscription}}=supabase.auth.onAuthStateChange(async(event,s)=>{if(event==='PASSWORD_RECOVERY')setRecoveringPassword(true);setSession(s);if(s){await loadProfile(s.user.id)}else setProfile(null)});return()=>subscription.unsubscribe()},[]);
  async function loadProfile(uid){const {data}=await supabase.from('profiles').select('*').eq('id',uid).maybeSingle();setProfile(data||null)}
  // Permissão vem exclusivamente do Supabase; nomes e e-mails não concedem privilégios.
@@ -836,7 +852,7 @@ function App(){
   }
 
   function openEditFueling(record){
-    if(!canEditFueling)return;
+    if(!mayEditFueling(record)){notify('Não há permissão ou a edição única deste abastecimento já foi utilizada.');return;}
     setEditingFueling(record);
     setEditFuelingForm({
       vehicle_id:record.vehicle_id,
@@ -868,7 +884,7 @@ function App(){
   }
   async function saveEditedFueling(e){
     e.preventDefault();
-    if(!canEditFueling||!session||!editingFueling||!editFuelingForm){notify('Sem permissão para editar abastecimentos.');return;}
+    if(!mayEditFueling(editingFueling)||!session||!editingFueling||!editFuelingForm){notify('Sem permissão para editar abastecimentos.');return;}
     const f=editFuelingForm;
     const validDate=new Date(f.fueling_at);
     if(!f.vehicle_id||!Number.isFinite(Number(f.odometer))||Number(f.odometer)<0||
@@ -908,6 +924,7 @@ function App(){
       if(!data)throw new Error('O registro não foi atualizado. Confira suas permissões administrativas.');
       setFuelings(old=>old.map(item=>item.id===data.id?data:item)
         .sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))));
+      if(driverCanEditOnce)setDriverEditedFuelingIds(old=>new Set([...old,String(data.id)]));
       setEditingFueling(null);setEditFuelingForm(null);
       notify('Abastecimento corrigido. A alteração foi registrada na auditoria.');
     }catch(error){
@@ -1568,7 +1585,7 @@ function App(){
                 <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling({id:String(f.id),kind:'history'})}>
                   <FileText size={14}/> Detalhes
                 </button>
-                {canEditFueling&&<>
+                {mayEditFueling(f)&&<>
                   <button type="button" className="secondary" onClick={()=>openEditFueling(f)}
                     aria-label={`Editar abastecimento de ${f.vehicles?.plate||'veículo'}`}><Pencil size={14}/> Editar</button>
                   {isFuelingAdmin&&<button type="button" className="secondary fenix-danger-action"
@@ -1880,17 +1897,17 @@ function App(){
          <small>Conferir o registro não o marca automaticamente como lido nem altera as médias.</small>
          <div className="fenix-fueling-detail-footer-actions">
            <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling(null)}>Fechar</button>
-           {canEditFueling&&<button type="button" className="primary"
+           {mayEditFueling(detailFueling)&&<button type="button" className="primary"
              onClick={()=>openEditFueling(detailFueling)}><Pencil size={17}/> Corrigir / Editar abastecimento</button>}
          </div>
-         {!canEditFueling&&<small className="fenix-fueling-detail-admin-note">Somente gestores e administradores podem corrigir lançamentos.</small>}
+         {!mayEditFueling(detailFueling)&&<small className="fenix-fueling-detail-admin-note">A edição depende da permissão do seu perfil. Motoristas autorizados podem corrigir uma única vez seus próprios registros.</small>}
        </div>
      </>}
    </section>
  </div>}
  {editingFueling&&editFuelingForm&&canEditFueling&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditingFueling(null)}}>
    <section className="modal fenix-admin-fueling-modal" role="dialog" aria-modal="true" aria-label="Editar abastecimento">
-     <div className="modal-heading"><div><p className="eyebrow">SOMENTE ADMINISTRADOR</p><h2>Editar abastecimento</h2><p className="muted">Corrija os dados e registre o motivo. As fotos anteriores são preservadas para auditoria.</p></div><button type="button" className="icon-btn" disabled={busy} onClick={()=>setEditingFueling(null)} aria-label="Fechar edição"><X/></button></div>
+     <div className="modal-heading"><div><p className="eyebrow">CORREÇÃO AUDITADA</p><h2>Editar abastecimento</h2><p className="muted">Corrija os dados e registre o motivo. As fotos anteriores são preservadas para auditoria.</p></div><button type="button" className="icon-btn" disabled={busy} onClick={()=>setEditingFueling(null)} aria-label="Fechar edição"><X/></button></div>
      <form className="vehicle-form" onSubmit={saveEditedFueling}>
        <label>Veículo *<select required value={editFuelingForm.vehicle_id} onChange={e=>setEditFuelingForm({...editFuelingForm,vehicle_id:e.target.value})}>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
        <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={editFuelingForm.odometer} onChange={e=>setEditFuelingForm({...editFuelingForm,odometer:e.target.value})}/></label>
@@ -1935,7 +1952,7 @@ function Stat({icon:Icon,label,value,note}){return <div className="stat-card"><d
 
 function TeamPanel({client,admin,notify}){
  const empty=()=>({full_name:'',email:'',password:'',phone:'',job_title:'',role:'driver',active:true,permissions:{receive_fuel_alerts:true,edit_fueling_once:false,request_maintenance:false,view_reports:false,view_maintenance:false}});
- const flags={receive_fuel_alerts:'Receber alertas',edit_fueling_once:'Edição única (em preparação)',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
+ const flags={receive_fuel_alerts:'Receber alertas',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
  const [people,setPeople]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
  async function reload(){if(!client||!admin)return;const {data,error}=await client.from('profiles').select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false});if(error)notify(error.message);else setPeople(data||[])}
  useEffect(()=>{reload()},[admin]);
