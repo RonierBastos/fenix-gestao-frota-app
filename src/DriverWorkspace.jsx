@@ -58,7 +58,7 @@ function consumption(records,vehicle){
 const initialTab='history';
 export default function DriverWorkspace({client,session,profile,onLogout}){
  const {vehicles,fuelings,loading,error,reload}=useRecords(client,session?.user);
- const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
+ const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[mineOnly,setMineOnly]=useState(false),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
  const canEditOnce=profile?.permissions?.edit_fueling_once===true;
  useEffect(()=>{
@@ -66,7 +66,7 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
   client.rpc('fenix_driver_used_fueling_edits').then(({data})=>setUsedEdits(new Set((data||[]).map(String))));
  },[canEditOnce,session?.user?.id]);
  const selected=vehicles.find(v=>v.id===vehicleId);
- const shown=useMemo(()=>fuelings.filter(f=>vehicleId==='all'||f.vehicle_id===vehicleId),[fuelings,vehicleId]);
+ const shown=useMemo(()=>fuelings.filter(f=>(vehicleId==='all'||f.vehicle_id===vehicleId)&&(!mineOnly||f.driver_id===session?.user?.id)),[fuelings,vehicleId,mineOnly,session?.user?.id]);
  const meters=useMemo(()=>consumption(fuelings,selected),[fuelings,selected]);
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
  const startNew=()=>{const f=fresh();if(vehicleId!=='all'){f.vehicle_id=vehicleId;f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';}setForm(f);setEditRecord(null);setReceipt(null);setOdometerPhoto(null);setMessage('');setFormOpen(true)};
@@ -135,6 +135,12 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
     {message&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
     {error&&<div className="driver-flash is-error">{error}</div>}
     {tab==='history'&&<>
+     <div className="driver-record-filter" role="group" aria-label="Filtrar histórico">
+       <button type="button" aria-pressed={!mineOnly} className={!mineOnly?'selected':''}
+         onClick={()=>setMineOnly(false)}>Histórico do veículo</button>
+       <button type="button" aria-pressed={mineOnly} className={mineOnly?'selected':''}
+         onClick={()=>setMineOnly(true)}>Meus abastecimentos</button>
+     </div>
      <div className="driver-section-title"><strong>Histórico</strong><span>{shown.length} registros</span><button onClick={reload} title="Atualizar"><RefreshCw size={17}/></button></div>
      {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Toque em + para registrar o primeiro.</p></div>:
      <div className="driver-history-list">{shown.map(f=>{
