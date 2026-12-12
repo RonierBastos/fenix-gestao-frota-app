@@ -1494,3 +1494,67 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
     flex:1 1 100%;order:-1;
   }
 }
+
+
+/* Fênix: seção de análise de preços recolhível por padrão */
+.app-shell .fenix-fuelings-pricing.fenix-fuelings-pricing-collapsible{
+  padding:0!important;overflow:visible;
+}
+.fenix-fuelings-price-disclosure{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:16px;padding:clamp(17px,1.7vw,24px);
+  cursor:pointer;list-style:none;user-select:none;
+  border-radius:15px;
+}
+.fenix-fuelings-price-disclosure::-webkit-details-marker{display:none;}
+.fenix-fuelings-price-disclosure-title{
+  display:flex;flex:1;flex-direction:column;gap:5px;min-width:0;
+}
+.fenix-fuelings-price-disclosure-title>.eyebrow{
+  margin:0!important;font-size:10px;color:var(--fx-orange)!important;
+}
+.fenix-fuelings-price-disclosure-title>strong{
+  color:var(--fx-ink);font-size:clamp(17px,1.6vw,21px);
+  line-height:1.35;font-weight:850;
+}
+.app-shell .fenix-fuelings-price-disclosure-title>small{
+  color:var(--fx-muted)!important;font-size:11px;line-height:1.5;
+}
+.fenix-fuelings-price-disclosure-action{
+  display:inline-flex;align-items:center;justify-content:center;
+  flex-shrink:0;gap:8px;
+  padding:10px 14px;border:1px solid var(--fx-border);
+  background:var(--fx-surface-alt);border-radius:10px;
+  font-size:12px;font-weight:800;color:var(--fx-orange);
+}
+.fenix-fuelings-price-disclosure-action svg{color:var(--fx-orange);flex:0 0 17px;}
+.fenix-fuelings-pricing-collapsible .fenix-fuelings-price-close-text{display:none;}
+.fenix-fuelings-pricing-collapsible[open] .fenix-fuelings-price-open-text{display:none;}
+.fenix-fuelings-pricing-collapsible[open] .fenix-fuelings-price-close-text{display:inline;}
+.fenix-fuelings-price-disclosure:hover{background:rgba(255,96,0,.035);}
+.fenix-fuelings-price-disclosure:focus-visible{
+  outline:3px solid rgba(255,96,0,.42);outline-offset:-4px;
+}
+.fenix-fuelings-pricing-collapsible[open]>.fenix-fuelings-price-disclosure{
+  border-bottom:1px solid var(--fx-border);
+  border-radius:15px 15px 0 0;
+}
+.fenix-fuelings-price-body{padding:clamp(16px,1.7vw,24px);}
+.fenix-fuelings-price-intro{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:12px;margin-bottom:18px;
+}
+.fenix-fuelings-price-intro>p{
+  font-size:12px;line-height:1.6;color:var(--fx-muted);
+  flex:1 1 250px;margin:0;
+}
+.fenix-fuelings-price-intro>p b{color:var(--fx-ink);}
+.fenix-fuelings-price-intro .fenix-pricing-fuel-picker{flex:0 1 255px;}
+@media(max-width:720px){
+  .fenix-fuelings-price-disclosure{
+    padding:15px;align-items:flex-start;flex-wrap:wrap;
+  }
+  .fenix-fuelings-price-disclosure-action{width:100%;min-height:42px;}
+  .fenix-fuelings-price-body{padding:15px;}
+  .fenix-fuelings-price-intro .fenix-pricing-fuel-picker{flex:1 1 100%;}
+}
