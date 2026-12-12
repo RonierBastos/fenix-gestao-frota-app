@@ -1300,6 +1300,7 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
 @media(max-width:720px){
   .fenix-fuelings-pricing{padding:15px!important;}
   .fenix-fuelings-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .fenix-fuelings-kpi:nth-child(3){grid-column:auto;}
   .fenix-fuelings-price-heading{align-items:stretch;}
   .fenix-pricing-fuel-picker{flex:1 1 100%;min-width:0;}
   .fenix-fuelings-price-grid{grid-template-columns:1fr;}
