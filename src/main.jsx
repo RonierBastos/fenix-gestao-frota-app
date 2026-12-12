@@ -244,7 +244,7 @@ function App(){
   const receiptPhotoInput=useRef(null);
   const odometerPhotoInput=useRef(null);
   const [showFuelingForm,setShowFuelingForm]=useState(false);
-  const [fuelingForm,setFuelingForm]=useState(()=>({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'partial',notes:''}));
+  const [fuelingForm,setFuelingForm]=useState(()=>({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',driver_id:'',station:'',full_tank:false,tank_fill_status:'partial',notes:''}));
   // Quando o motorista entra no módulo com um formulário vazio, registra aquele instante.
   useEffect(()=>{
     if(page!=='Abastecimentos'||!showFuelingForm)return;
@@ -840,11 +840,11 @@ function App(){
       };
       const receiptPath=await uploadPhoto(receiptPhoto,'comprovante');
       const odometerPath=await uploadPhoto(odometerPhoto,'hodometro');
-      const payload={vehicle_id:fuelingForm.vehicle_id,odometer:Number(fuelingForm.odometer),liters:Number(fuelingForm.liters),unit_price:Number(fuelingForm.unit_price),total_amount:Number(fuelingForm.total_amount),fueling_at:fuelingDate.toISOString(),fuel_type:fuelingForm.fuel_type,station:fuelingForm.station.trim(),full_tank:fuelingForm.tank_fill_status==='full',tank_fill_status:fuelingForm.tank_fill_status,notes:fuelingForm.notes.trim(),created_by:session.user.id,receipt_photo_path:receiptPath,odometer_photo_path:odometerPath};
+      const payload={vehicle_id:fuelingForm.vehicle_id,odometer:Number(fuelingForm.odometer),liters:Number(fuelingForm.liters),unit_price:Number(fuelingForm.unit_price),total_amount:Number(fuelingForm.total_amount),fueling_at:fuelingDate.toISOString(),fuel_type:fuelingForm.fuel_type,driver_id:fuelingForm.driver_id||null,station:fuelingForm.station.trim(),full_tank:fuelingForm.tank_fill_status==='full',tank_fill_status:fuelingForm.tank_fill_status,notes:fuelingForm.notes.trim(),created_by:session.user.id,receipt_photo_path:receiptPath,odometer_photo_path:odometerPath};
       const {data,error}=await supabase.from('fuelings').insert(payload).select('*, vehicles(plate, model)').single();
       if(error) throw new Error(`Erro ao salvar abastecimento: ${error.message}`);
       setFuelings(old=>[data,...old].sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))));
-      setFuelingForm({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'partial',notes:''});
+      setFuelingForm({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',driver_id:'',station:'',full_tank:false,tank_fill_status:'partial',notes:''});
       setReceiptPhoto(null); setOdometerPhoto(null);
       if(receiptPhotoInput.current)receiptPhotoInput.current.value='';
       if(odometerPhotoInput.current)odometerPhotoInput.current.value='';
@@ -1318,6 +1318,10 @@ function App(){
             ...previous,tank_fill_status:e.target.checked?'full':'partial',full_tank:e.target.checked
           }))}/>
       </label>
+      {isFuelingAdmin&&<label>Motorista responsável<select value={fuelingForm.driver_id||''} onChange={e=>setFuelingForm(previous=>({...previous,driver_id:e.target.value}))}>
+        <option value="">Não identificado (atribuir posteriormente)</option>
+        {fuelingDriverOptions.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}
+       </select><small>Identifique quem abasteceu, mesmo que o registro seja criado pelo administrador.</small></label>}
       <label>Veículo *<select required value={fuelingForm.vehicle_id} onChange={e=>setFuelingForm({...fuelingForm,vehicle_id:e.target.value})}><option value="">Selecione um veículo</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
       <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={fuelingForm.odometer} onChange={e=>setFuelingForm({...fuelingForm,odometer:e.target.value})} placeholder="Ex.: 85420"/></label>
       <label>Combustível *<select required value={fuelingForm.fuel_type} onChange={e=>setFuelingForm({...fuelingForm,fuel_type:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label>
