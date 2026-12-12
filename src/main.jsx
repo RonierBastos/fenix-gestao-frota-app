@@ -140,6 +140,7 @@ function App(){
   const [deletingReason,setDeletingReason]=useState('');
   const [historyVehicleFilter,setHistoryVehicleFilter]=useState('Todos');
   const [historyFuelFilter,setHistoryFuelFilter]=useState('Todos');
+  const [historyMonthFilter,setHistoryMonthFilter]=useState('Todos');
   const [priceAnalysisFuel,setPriceAnalysisFuel]=useState('Diesel S10');
   const [historyStartDate,setHistoryStartDate]=useState('');
   const [historyEndDate,setHistoryEndDate]=useState('');
@@ -338,6 +339,22 @@ function App(){
   },[fuelings]);
   const historyFuelTypes=useMemo(()=>[...new Set(fuelings.map(f=>f.fuel_type).filter(Boolean))]
     .sort((a,b)=>a.localeCompare(b,'pt-BR')),[fuelings]);
+  // Atalho por mês: oferecer os meses existentes no histórico, do mais recente ao mais antigo.
+  const historyMonths=useMemo(()=>[...new Set(fuelings.map(f=>{
+    const date=new Date(fuelingTime(f));
+    return Number.isFinite(date.getTime())
+      ?`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`:null;
+  }).filter(Boolean))].sort().reverse(),[fuelings]);
+  function chooseHistoryMonth(value){
+    setHistoryMonthFilter(value);
+    if(value==='Todos'){setHistoryStartDate('');setHistoryEndDate('');return;}
+    if(value==='Personalizado')return;
+    const [year,month]=value.split('-').map(Number);
+    if(!Number.isInteger(year)||!Number.isInteger(month)||month<1||month>12)return;
+    const lastDay=new Date(year,month,0).getDate();
+    setHistoryStartDate(value+'-01');
+    setHistoryEndDate(value+'-'+String(lastDay).padStart(2,'0'));
+  }
   const filteredFuelings=useMemo(()=>fuelings.filter(f=>{
     const d=new Date(fuelingTime(f));
     const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -1084,7 +1101,7 @@ function App(){
     <section className="panel fenix-fuelings-overview" aria-label="Resumo e filtros dos abastecimentos">
       <div className="panel-heading fenix-fuelings-section-heading">
         <div><p className="eyebrow">VISÃO GERAL</p><h2>Resumo dos abastecimentos</h2>
-          <p>Filtre por veículo, combustível ou período para analisar gastos, volumes e histórico.</p></div>
+          <p>Filtre por veículo, combustível ou período. Use <b>Mês rápido</b> para preencher automaticamente as datas ou mantenha um intervalo personalizado.</p></div>
         <button type="button" className="secondary" onClick={loadFuelings}>
           <FileText size={16}/> Atualizar dados
         </button>
@@ -1102,13 +1119,30 @@ function App(){
             {historyFuelTypes.map(type=><option key={type} value={type}>{type}</option>)}
           </select>
         </label>
+        <label className="fenix-fuelings-month-quick">Mês rápido
+          <select value={historyMonthFilter} onChange={e=>chooseHistoryMonth(e.target.value)}
+            title="Escolha um mês para preencher automaticamente a data inicial e final">
+            <option value="Todos">Todos os meses</option>
+            <option value="Personalizado">Intervalo personalizado</option>
+            {historyMonths.map(value=><option key={value} value={value}>
+              {new Date(Number(value.slice(0,4)),Number(value.slice(5,7))-1,1)
+                .toLocaleDateString('pt-BR',{month:'long',year:'numeric'})
+                .replace(/^./,letter=>letter.toUpperCase())}
+            </option>)}
+          </select>
+        </label>
         <label>Data inicial
-          <input type="date" value={historyStartDate} onChange={e=>setHistoryStartDate(e.target.value)}/>
+          <input type="date" value={historyStartDate}
+            onChange={e=>{setHistoryStartDate(e.target.value);setHistoryMonthFilter('Personalizado');}}/>
         </label>
         <label>Data final
-          <input type="date" value={historyEndDate} onChange={e=>setHistoryEndDate(e.target.value)}/>
+          <input type="date" value={historyEndDate}
+            onChange={e=>{setHistoryEndDate(e.target.value);setHistoryMonthFilter('Personalizado');}}/>
         </label>
-        <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter('Todos');setHistoryFuelFilter('Todos');setHistoryStartDate('');setHistoryEndDate('')}}>Limpar filtros</button>
+        <button type="button" className="secondary" onClick={()=>{
+          setHistoryVehicleFilter('Todos');setHistoryFuelFilter('Todos');
+          setHistoryMonthFilter('Todos');setHistoryStartDate('');setHistoryEndDate('');
+        }}>Limpar filtros</button>
       </div>
       <div className="fenix-fuelings-kpi-grid">
         <article className="fenix-fuelings-kpi">
