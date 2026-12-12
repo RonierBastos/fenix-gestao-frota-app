@@ -94,3 +94,25 @@
 .driver-password-form button{border:0;border-radius:11px;background:linear-gradient(135deg,#ff7300,#ff5400);
   color:#fff;font-weight:800;min-height:46px;cursor:pointer;margin-top:4px}
 .driver-password-form button:disabled{opacity:.6}
+
+
+/* Controles mobile: mesmo tema da administração, com seletor compacto. */
+.driver-header-theme{height:38px;width:38px;display:grid;place-items:center;border:1px solid var(--fx-border);border-radius:11px;background:var(--fx-surface-alt);color:var(--fx-orange);cursor:pointer;flex-shrink:0}
+.driver-header-theme:focus-visible,.driver-tank-toggle input:focus-visible{outline:3px solid rgba(255,96,0,.35);outline-offset:2px}
+.driver-month-caption{display:block;font-size:12px;color:var(--fx-muted);margin-top:5px;text-transform:capitalize}
+.driver-section-title>div{min-width:0}
+.driver-form label.driver-tank-toggle{display:flex;flex-flow:row wrap;align-items:center;gap:10px 13px;border:1px solid var(--fx-border);border-radius:12px;background:var(--fx-surface-alt);padding:14px 13px;min-height:78px;cursor:pointer}
+.driver-tank-copy{display:flex;flex-direction:column;gap:5px;flex:1 1 165px;min-width:0}
+.driver-tank-copy strong{font-size:14px;font-weight:800;color:var(--fx-ink)}
+.driver-tank-copy small{font-size:11px;font-weight:500;line-height:1.5;color:var(--fx-muted)}
+.driver-tank-status{background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:8px;padding:6px 9px;min-width:59px;text-align:center;font-weight:800;font-size:11px;color:var(--fx-muted)}
+.driver-tank-status.is-full{background:rgba(22,151,94,.1);border-color:rgba(22,151,94,.3);color:#16975e}
+.driver-form .driver-tank-toggle input[type="checkbox"]{
+  appearance:none;-webkit-appearance:none;display:inline-block;position:relative;flex:0 0 49px;
+  width:49px;height:28px;min-height:28px;padding:0;margin:0;border:1px solid var(--fx-border);
+  border-radius:99px;background:var(--fx-muted);cursor:pointer;transition:background .16s;
+}
+.driver-form .driver-tank-toggle input[type="checkbox"]::before{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;background:#fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.2);transition:transform .16s}
+.driver-form .driver-tank-toggle input[type="checkbox"]:checked{background:#209f64;border-color:#209f64}
+.driver-form .driver-tank-toggle input[type="checkbox"]:checked::before{transform:translateX(20px)}
+@media(max-width:370px){.driver-header{gap:7px}.driver-header-user strong{font-size:14px}.driver-header-theme{width:34px}.driver-tank-copy{flex-basis:100%}}
