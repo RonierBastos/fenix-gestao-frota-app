@@ -1081,9 +1081,13 @@ function App(){
  :'Nenhum alerta de abastecimento corresponde ao filtro de leitura selecionado.'}</div>:
        <div className="fenix-alert-list">
          {filteredAlertEvents.map((item,index)=><article key={item.id+'-'+item.kind+'-'+index}
-           className={'fenix-alert-item '+(item.severity==='critical'?'fenix-alert-critical':'fenix-alert-warning')}>
+           className={'fenix-alert-item '+(item.severity==='critical'?'fenix-alert-critical':'fenix-alert-warning')+
+ (readAlertKeys.has(fuelingAlertKey(item))?' fenix-alert-read':' fenix-alert-unread')}>
            <span className="fenix-alert-status"><AlertTriangle size={18}/>
              {item.kind==='km'?'KM inconsistente':item.kind==='high-consumption'?'Consumo excessivo':'Consumo muito baixo'}
+           </span>
+           <span className={'fenix-alert-read-pill '+(readAlertKeys.has(fuelingAlertKey(item))?'is-read':'is-unread')}>
+             {alertReadsReady?(readAlertKeys.has(fuelingAlertKey(item))?'Lido':'Não lido'):'Carregando'}
            </span>
            <div className="fenix-alert-item-body">
              <strong>{item.plate} · {item.title}</strong>
@@ -1093,7 +1097,14 @@ function App(){
                {item.average!==undefined&&<> · <b>{formatKmL(item.average)}</b> · Limite: {formatKmL(item.limit)}</>}
              </small>
            </div>
-           <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter(item.vehicleId);setHistoryStartDate('');setHistoryEndDate('');setPage('Abastecimentos');}}>Ver histórico</button>
+           <div className="fenix-alert-actions">
+             <button type="button" className="secondary fenix-alert-toggle-read"
+               disabled={!alertReadsReady||alertReadBusy}
+               onClick={()=>markAlertRead(fuelingAlertKey(item),!readAlertKeys.has(fuelingAlertKey(item)))}>
+               <CheckCircle2 size={16}/>{readAlertKeys.has(fuelingAlertKey(item))?'Marcar como não lido':'Marcar como lido'}
+             </button>
+             <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter(item.vehicleId);setHistoryStartDate('');setHistoryEndDate('');setPage('Abastecimentos');}}>Ver histórico</button>
+           </div>
          </article>)}
        </div>}
      <p className="fenix-alert-footnote">Os alertas são recalculados quando os parâmetros ou os abastecimentos mudam. Não são exclusões, penalidades nem diagnósticos. Marcar como lido apenas confirma a visualização e não significa que o problema foi resolvido.</p>
@@ -1114,19 +1125,30 @@ function App(){
            ?'Nenhum veículo está marcado como manutenção próxima ou em manutenção.'
            :'Nenhum alerta de manutenção corresponde ao filtro de leitura selecionado.'}</div>:
          <div className="fenix-maintenance-alert-list">
-           {maintenanceAttention.map(vehicle=><article key={vehicle.id} className="fenix-maintenance-alert-item">
+           {filteredMaintenanceAttention.map(vehicle=><article key={vehicle.id}
+ className={'fenix-maintenance-alert-item '+(readAlertKeys.has(maintenanceAlertKey(vehicle))?'fenix-alert-read':'fenix-alert-unread')}>
              <span className={'fenix-maintenance-alert-icon '+(vehicle.status==='Manutenção próxima'?'next':'active')}><Wrench size={20}/></span>
              <div className="fenix-maintenance-alert-info">
                <strong>{vehicle.plate} · {vehicle.model}</strong>
                <span className="fenix-maintenance-alert-pill">{vehicle.status}</span>
+               <span className={'fenix-alert-read-pill '+(readAlertKeys.has(maintenanceAlertKey(vehicle))?'is-read':'is-unread')}>
+                 {alertReadsReady?(readAlertKeys.has(maintenanceAlertKey(vehicle))?'Lido':'Não lido'):'Carregando'}
+               </span>
                <small>{vehicle.status==='Manutenção próxima'
                  ?'Atenção: o cadastro indica que a manutenção está próxima.'
                  :'Em andamento: veículo marcado como em manutenção.'}</small>
                {vehicle.notes&&<p>Observações do cadastro: {vehicle.notes}</p>}
              </div>
-             <button type="button" className="secondary" onClick={()=>{
-               setSearch(vehicle.plate);setStatusFilter('Todos');setPage('Veículos');
-             }}>Ver veículo</button>
+             <div className="fenix-alert-actions">
+               <button type="button" className="secondary fenix-alert-toggle-read"
+                 disabled={!alertReadsReady||alertReadBusy}
+                 onClick={()=>markAlertRead(maintenanceAlertKey(vehicle),!readAlertKeys.has(maintenanceAlertKey(vehicle)))}>
+                 <CheckCircle2 size={16}/>{readAlertKeys.has(maintenanceAlertKey(vehicle))?'Marcar como não lido':'Marcar como lido'}
+               </button>
+               <button type="button" className="secondary" onClick={()=>{
+                 setSearch(vehicle.plate);setStatusFilter('Todos');setPage('Veículos');
+               }}>Ver veículo</button>
+             </div>
            </article>)}
          </div>}
      </div>
