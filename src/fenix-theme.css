@@ -1157,3 +1157,163 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
   .fenix-fuelings-filters label,.fenix-fuelings-filters label:first-child{flex-basis:100%;}
   .fenix-fuelings-filters>button{width:100%;}
 }
+
+
+/* Fênix V7: custos, preços e comparação de postos */
+.fenix-fuelings-kpi-grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+}
+.fenix-fuelings-kpi{min-width:0;}
+.fenix-fuelings-kpi .fenix-fuelings-unit{
+  font-size:clamp(15px,1.3vw,19px);color:var(--fx-muted);font-weight:700;
+}
+.fenix-fuelings-pricing{margin-bottom:18px;padding:clamp(16px,1.7vw,24px)!important;}
+.fenix-fuelings-price-heading{align-items:center;flex-wrap:wrap;}
+.fenix-fuelings-price-heading>div{min-width:220px;flex:1;}
+.fenix-pricing-fuel-picker{
+  display:flex;flex-direction:column;gap:7px;flex:0 1 250px;
+  color:var(--fx-muted)!important;font-size:12px;min-width:180px;
+}
+.fenix-pricing-fuel-picker select{
+  width:100%;min-height:42px;background:var(--fx-input)!important;
+  color:var(--fx-ink)!important;
+}
+.fenix-pricing-fuel-selected{
+  display:inline-flex;align-items:center;gap:8px;
+  color:var(--fx-orange);background:rgba(255,96,0,.10);
+  border:1px solid rgba(255,96,0,.27);border-radius:9px;
+  padding:10px 14px;font-size:13px;font-weight:800;
+}
+.fenix-fuelings-price-grid{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;
+}
+.fenix-fuelings-price-card{
+  display:flex;flex-direction:column;gap:10px;
+  background:var(--fx-surface-alt);border:1px solid var(--fx-border);
+  border-radius:13px;padding:18px 18px 16px;min-width:0;
+}
+.fenix-fuelings-price-title{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:8px;font-size:12px;font-weight:750;color:var(--fx-muted);
+}
+.fenix-fuelings-price-title svg{flex:0 0 20px;color:var(--fx-orange);}
+.fenix-fuelings-price-card.is-min .fenix-fuelings-price-title svg{color:#28ad73;}
+.fenix-fuelings-price-card.is-max .fenix-fuelings-price-title svg{color:#e59b40;}
+.fenix-fuelings-price-card>strong{
+  font-size:clamp(20px,2vw,28px);font-weight:850;
+  color:var(--fx-ink);letter-spacing:-.022em;
+  line-height:1.25;overflow-wrap:anywhere;
+}
+.fenix-fuelings-price-card>small{
+  font-size:11px;line-height:1.5;color:var(--fx-muted);overflow-wrap:anywhere;
+}
+.fenix-fuelings-price-footnote{
+  margin:14px 0 15px;display:flex;align-items:flex-start;
+  gap:9px;color:var(--fx-muted);font-size:11px;line-height:1.6;
+}
+.fenix-fuelings-price-footnote svg{
+  color:var(--fx-orange);flex:0 0 15px;margin-top:1px;
+}
+.fenix-fuelings-extra-analysis{
+  border:1px solid var(--fx-border);border-radius:12px;
+  overflow:hidden;background:var(--fx-surface-alt);
+}
+.fenix-fuelings-extra-analysis>summary{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px 18px;font-size:13px;font-weight:850;color:var(--fx-ink);
+  cursor:pointer;list-style:none;user-select:none;
+}
+.fenix-fuelings-extra-analysis>summary::-webkit-details-marker{display:none;}
+.fenix-fuelings-extra-analysis>summary>span:first-child{display:inline-flex;align-items:center;gap:9px;min-width:0;}
+.fenix-fuelings-extra-analysis>summary svg{color:var(--fx-orange);flex-shrink:0;}
+.fenix-fuelings-extra-analysis>summary:hover{background:rgba(255,96,0,.06);}
+.fenix-fuelings-extra-analysis>summary:focus-visible{outline:2px solid var(--fx-orange);outline-offset:-3px;}
+.fenix-fuelings-disclosure-hint{
+  color:var(--fx-orange);font-size:11px;
+  white-space:nowrap;font-weight:800;
+}
+.fenix-fuelings-extra-analysis[open] .fenix-fuelings-disclosure-hint{font-size:0;}
+.fenix-fuelings-extra-analysis[open] .fenix-fuelings-disclosure-hint:after{content:"Fechar análise";font-size:11px;}
+.fenix-fuelings-extra-content{
+  display:flex;flex-direction:column;gap:20px;
+  padding:18px;border-top:1px solid var(--fx-border);
+}
+.fenix-fuelings-extra-block{min-width:0;}
+.fenix-fuelings-extra-block+ .fenix-fuelings-extra-block{
+  padding-top:18px;border-top:1px solid var(--fx-border);
+}
+.fenix-fuelings-extra-block h3{color:var(--fx-ink);font-size:16px;margin:0 0 6px;}
+.fenix-fuelings-extra-block>p{
+  color:var(--fx-muted);font-size:12px;line-height:1.6;margin:0 0 14px;
+}
+.fenix-fuelings-stations-wrap{
+  width:100%;overflow-x:auto;border-radius:10px;
+}
+.fenix-fuelings-stations-table{width:100%;min-width:620px;border-collapse:collapse;}
+.fenix-fuelings-stations-table th,.fenix-fuelings-stations-table td{
+  padding:12px 13px!important;font-size:12px!important;text-align:right;white-space:nowrap;
+}
+.fenix-fuelings-stations-table th:first-child,
+.fenix-fuelings-stations-table td:first-child{text-align:left;}
+.fenix-fuelings-stations-table td b{color:var(--fx-ink);}
+.fenix-fuelings-station-caution{
+  display:flex;gap:9px;align-items:flex-start;margin-top:12px;
+  padding:13px 14px;border-radius:10px;
+  color:var(--fx-muted);background:var(--fx-surface);
+  border:1px solid var(--fx-border);font-size:12px;line-height:1.6;
+}
+.fenix-fuelings-station-caution svg{
+  color:var(--fx-orange);flex:0 0 17px;margin-top:1px;
+}
+.fenix-fuelings-station-caution b{color:var(--fx-ink);}
+.fenix-fuelings-monthly-bars{
+  display:flex;flex-direction:column;gap:11px;
+  border:1px solid var(--fx-border);border-radius:11px;
+  background:var(--fx-surface);padding:16px;
+}
+.fenix-fuelings-month-row{
+  display:grid;grid-template-columns:86px minmax(0,1fr) 140px;
+  gap:14px;align-items:center;
+}
+.fenix-fuelings-month-row>span{
+  color:var(--fx-muted);font-size:12px;text-transform:capitalize;
+}
+.fenix-fuelings-month-track{
+  width:100%;height:13px;border-radius:50px;
+  background:var(--fx-surface-alt);overflow:hidden;
+}
+.fenix-fuelings-month-track>div{
+  height:100%;border-radius:50px;
+  background:linear-gradient(90deg,#ff9a36,#ff6500);
+  min-width:0;transition:width .2s ease;
+}
+.fenix-fuelings-month-row>strong{
+  color:var(--fx-ink);font-size:12px;font-weight:800;text-align:right;white-space:nowrap;
+}
+@media(max-width:1250px){
+  .fenix-fuelings-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:900px){
+  .fenix-fuelings-price-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .fenix-fuelings-price-card.is-max{grid-column:1/-1;}
+}
+@media(max-width:720px){
+  .fenix-fuelings-pricing{padding:15px!important;}
+  .fenix-fuelings-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .fenix-fuelings-price-heading{align-items:stretch;}
+  .fenix-pricing-fuel-picker{flex:1 1 100%;min-width:0;}
+  .fenix-fuelings-price-grid{grid-template-columns:1fr;}
+  .fenix-fuelings-price-card.is-max{grid-column:auto;}
+  .fenix-fuelings-price-card{padding:15px;}
+  .fenix-fuelings-extra-content{padding:12px;}
+  .fenix-fuelings-extra-analysis>summary{padding:13px;font-size:12px;}
+  .fenix-fuelings-month-row{grid-template-columns:62px minmax(0,1fr) 112px;gap:8px;}
+  .fenix-fuelings-month-row>strong,.fenix-fuelings-month-row>span{font-size:10px;}
+}
+@media(max-width:480px){
+  .fenix-fuelings-kpi-grid{grid-template-columns:1fr;}
+  .fenix-fuelings-price-card>strong{font-size:24px;}
+  .fenix-fuelings-extra-analysis>summary{align-items:flex-start;flex-wrap:wrap;}
+  .fenix-fuelings-disclosure-hint{margin-left:auto;}
+  .fenix-fuelings-month-row{grid-template-columns:57px minmax(0,1fr) 96px;gap:6px;}
+}
