@@ -260,6 +260,8 @@ function App(){
     });
   }
  const onlineMode=!!supabase;
+ const isDriver=onlineMode&&profile?.role==='driver';
+ const canEditFueling=isFuelingAdmin||(profile?.role==='manager'&&profile?.active===true);
  useEffect(()=>{if(!supabase){setAuthReady(true);return} supabase.auth.getSession().then(async({data})=>{setSession(data.session);if(data.session) await loadProfile(data.session.user.id);setAuthReady(true)});const {data:{subscription}}=supabase.auth.onAuthStateChange(async(event,s)=>{if(event==='PASSWORD_RECOVERY')setRecoveringPassword(true);setSession(s);if(s){await loadProfile(s.user.id)}else setProfile(null)});return()=>subscription.unsubscribe()},[]);
  async function loadProfile(uid){const {data}=await supabase.from('profiles').select('*').eq('id',uid).maybeSingle();setProfile(data||null)}
  // Permissão vem exclusivamente do Supabase; nomes e e-mails não concedem privilégios.
@@ -834,7 +836,7 @@ function App(){
   }
 
   function openEditFueling(record){
-    if(!isFuelingAdmin)return;
+    if(!canEditFueling)return;
     setEditingFueling(record);
     setEditFuelingForm({
       vehicle_id:record.vehicle_id,
@@ -866,7 +868,7 @@ function App(){
   }
   async function saveEditedFueling(e){
     e.preventDefault();
-    if(!isFuelingAdmin||!session||!editingFueling||!editFuelingForm){notify('Sem permissão para editar abastecimentos.');return;}
+    if(!canEditFueling||!session||!editingFueling||!editFuelingForm){notify('Sem permissão para editar abastecimentos.');return;}
     const f=editFuelingForm;
     const validDate=new Date(f.fueling_at);
     if(!f.vehicle_id||!Number.isFinite(Number(f.odometer))||Number(f.odometer)<0||
@@ -1097,7 +1099,10 @@ function App(){
   const themeToggle=<button type="button" className="fenix-theme-toggle" onClick={()=>setTheme(current=>current==='light'?'dark':'light')} title={theme==='light'?'Ativar tema escuro':'Ativar tema claro'} aria-label={theme==='light'?'Ativar tema escuro':'Ativar tema claro'}>
    {theme==='light'?<Moon size={18}/>:<Sun size={18}/>} <span>{theme==='light'?'Modo escuro':'Modo claro'}</span>
  </button>;
+ useEffect(()=>{if(isDriver&&page!=='Abastecimentos')setPage('Abastecimentos')},[isDriver,page]);
  if(!authReady)return <div className="loading">Carregando Fênix Gestão…</div>;
+ if(onlineMode&&session&&profile?.active===false)return <main className="auth-screen"><section className="auth-card"><h2>Conta desativada</h2><p>Consulte o administrador.</p><button className="primary" onClick={logout}>Sair</button></section></main>;
+ if(onlineMode&&session&&!profile)return <div className="loading">Verificando autorização da conta…</div>;
  if(onlineMode&&recoveringPassword)return <main className="auth-screen fenix-auth-screen"><BrandHero/><section className="auth-card fenix-auth-card"><div className="fenix-login-theme">{themeToggle}</div>
    <div className="fenix-login-brand"><span className="fenix-logo-pair fenix-login-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span></div><p className="eyebrow">SISTEMA DE GESTÃO DE FROTA</p>
    <h1>Redefinir senha</h1>
@@ -1131,7 +1136,7 @@ function App(){
    <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
  </section></main>;
  return <div className="app-shell fenix-premium-shell">
-  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertReadsReady&&unreadAlertCount>0&&
+  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.filter(([name])=>!isDriver||name==='Abastecimentos').map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertReadsReady&&unreadAlertCount>0&&
   <em title="Alertas não lidos">{unreadAlertCount>99?'99+':unreadAlertCount}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
  <main className="main"><header className="topbar fenix-topbar">
   <button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Abrir menu"><Menu/></button>
@@ -1139,7 +1144,7 @@ function App(){
   <div className="top-actions">
     {themeToggle}
     <span className={`fenix-live-status ${onlineMode?'online':'local'}`} title={onlineMode?'Supabase configurado':'Modo local'}><Cloud size={16}/><span>{onlineMode?'Online':'Local'}</span></span>
-    <div className="fenix-user-chip"><span className="avatar">{profile?.full_name?.[0]||session?.user?.email?.[0]?.toUpperCase()||'F'}</span><span className="fenix-user-text"><b>{profile?.full_name||session?.user?.email?.split('@')[0]||'Usuário'}</b><small>Minha conta</small></span></div>
+    <div className="fenix-user-chip"><span className="avatar">{profile?.full_name?.[0]||session?.user?.email?.[0]?.toUpperCase()||'F'}</span><span className="fenix-user-text"><b>{profile?.full_name||session?.user?.email?.split('@')[0]||'Usuário'}</b><small>{profile?.role==='admin'?'Administrador':profile?.role==='manager'?'Gestor de Pátio':profile?.role==='driver'?'Motorista':'Minha conta'}</small></span></div>
   </div>
  </header>
  <div className="fenix-live-notifications-bar">
@@ -1224,7 +1229,7 @@ function App(){
       </tr>)}</tbody></table></div>}
   </article>
  </section>}
- {page==='Veículos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CADASTRO DA FROTA</p><h1>Veículos</h1><p className="muted">Cadastre e consulte a frota. O KM atual é preenchido automaticamente pelo último abastecimento.</p></div><button className="primary" onClick={openNew}><Plus size={17}/> Novo veículo</button></div><div className="panel"><div className="filters"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por placa, modelo ou tipo…"/></div><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>Todos</option><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select><span className="result-count">{filtered.length} veículo(s)</span></div><VehicleTable vehicles={filtered} currentKmByVehicle={currentKmByVehicle} onEdit={openEdit} onDelete={deleteVehicle}/>{filtered.length===0&&<div className="empty">Nenhum veículo corresponde à busca.</div>}</div></section>}
+ {page==='Veículos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CADASTRO DA FROTA</p><h1>Veículos</h1><p className="muted">Cadastre e consulte a frota. O KM atual é preenchido automaticamente pelo último abastecimento.</p></div>{isFuelingAdmin&&<button className="primary" onClick={openNew}><Plus size={17}/> Novo veículo</button>}</div><div className="panel"><div className="filters"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por placa, modelo ou tipo…"/></div><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>Todos</option><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select><span className="result-count">{filtered.length} veículo(s)</span></div><VehicleTable vehicles={filtered} currentKmByVehicle={currentKmByVehicle} onEdit={isFuelingAdmin?openEdit:null} onDelete={isFuelingAdmin?deleteVehicle:null}/>{filtered.length===0&&<div className="empty">Nenhum veículo corresponde à busca.</div>}</div></section>}
  {page==='Equipe'&&<TeamPanel client={supabase} admin={isFuelingAdmin} notify={notify}/>} 
  {page==='Abastecimentos'&&<section className="content">
    <div className="page-heading fenix-fuelings-heading">
@@ -1563,12 +1568,12 @@ function App(){
                 <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling({id:String(f.id),kind:'history'})}>
                   <FileText size={14}/> Detalhes
                 </button>
-                {isFuelingAdmin&&<>
+                {canEditFueling&&<>
                   <button type="button" className="secondary" onClick={()=>openEditFueling(f)}
                     aria-label={`Editar abastecimento de ${f.vehicles?.plate||'veículo'}`}><Pencil size={14}/> Editar</button>
-                  <button type="button" className="secondary fenix-danger-action"
+                  {isFuelingAdmin&&<button type="button" className="secondary fenix-danger-action"
                     onClick={()=>{setDeletingFueling(f);setDeletingReason('')}}
-                    aria-label={`Excluir abastecimento de ${f.vehicles?.plate||'veículo'}`}><Trash2 size={14}/> Excluir</button>
+                    aria-label={`Excluir abastecimento de ${f.vehicles?.plate||'veículo'}`}><Trash2 size={14}/> Excluir</button>}
                 </>}
               </div></td>
             </tr>)}</tbody>
@@ -1875,15 +1880,15 @@ function App(){
          <small>Conferir o registro não o marca automaticamente como lido nem altera as médias.</small>
          <div className="fenix-fueling-detail-footer-actions">
            <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling(null)}>Fechar</button>
-           {isFuelingAdmin&&<button type="button" className="primary"
+           {canEditFueling&&<button type="button" className="primary"
              onClick={()=>openEditFueling(detailFueling)}><Pencil size={17}/> Corrigir / Editar abastecimento</button>}
          </div>
-         {!isFuelingAdmin&&<small className="fenix-fueling-detail-admin-note">Somente administradores podem corrigir lançamentos.</small>}
+         {!canEditFueling&&<small className="fenix-fueling-detail-admin-note">Somente gestores e administradores podem corrigir lançamentos.</small>}
        </div>
      </>}
    </section>
  </div>}
- {editingFueling&&editFuelingForm&&isFuelingAdmin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditingFueling(null)}}>
+ {editingFueling&&editFuelingForm&&canEditFueling&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditingFueling(null)}}>
    <section className="modal fenix-admin-fueling-modal" role="dialog" aria-modal="true" aria-label="Editar abastecimento">
      <div className="modal-heading"><div><p className="eyebrow">SOMENTE ADMINISTRADOR</p><h2>Editar abastecimento</h2><p className="muted">Corrija os dados e registre o motivo. As fotos anteriores são preservadas para auditoria.</p></div><button type="button" className="icon-btn" disabled={busy} onClick={()=>setEditingFueling(null)} aria-label="Fechar edição"><X/></button></div>
      <form className="vehicle-form" onSubmit={saveEditedFueling}>
