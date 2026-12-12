@@ -559,6 +559,14 @@ function App(){
     }));
   },[filteredFuelings]);
   const monthlyFuelMaximum=Math.max(0,...monthlyFuelSpend.map(item=>item.total));
+  // Se o intervalo selecionado cabe inteiramente no mesmo mês, a evolução
+  // mensal acrescentaria apenas uma barra repetindo o total do período.
+  // O comparativo de postos continua disponível normalmente.
+  const isSingleHistoryMonth=Boolean(
+    historyStartDate&&historyEndDate&&
+    historyStartDate<=historyEndDate&&
+    historyStartDate.slice(0,7)===historyEndDate.slice(0,7)
+  );
   // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
   const consumptionSummary=useMemo(()=>{
     const distanceFuelTypes=['Diesel S10','Diesel S500','Gasolina','Etanol','GNV'];
@@ -1304,7 +1312,9 @@ function App(){
       </p>
 
       <details className="fenix-fuelings-extra-analysis">
-        <summary><span><FileText size={18}/> Ver comparativo de postos e evolução mensal dos gastos</span>
+        <summary><span><FileText size={18}/>
+            {isSingleHistoryMonth?'Ver comparativo de postos':'Ver comparativo de postos e evolução mensal dos gastos'}
+          </span>
           <span className="fenix-fuelings-disclosure-hint">Abrir análise</span>
         </summary>
         <div className="fenix-fuelings-extra-content">
@@ -1338,7 +1348,7 @@ function App(){
               </b>. Isso não é economia garantida: preços, datas, locais e condições de compra podem ser diferentes.</span>
             </div>}
           </div>
-          <div className="fenix-fuelings-extra-block">
+          {!isSingleHistoryMonth&&<div className="fenix-fuelings-extra-block">
             <h3>Evolução mensal dos gastos</h3>
             <p>Totais por mês, considerando os filtros de veículo e combustível selecionados acima. Datas fora do período não entram.</p>
             {monthlyFuelSpend.length===0?
@@ -1352,7 +1362,7 @@ function App(){
                   <strong>{month.total.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
                 </div>)}
               </div>}
-          </div>
+          </div>}
         </div>
       </details>
     </section>
