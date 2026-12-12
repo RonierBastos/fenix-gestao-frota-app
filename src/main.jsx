@@ -1247,7 +1247,7 @@ function App(){
   </article>
  </section>}
  {page==='Veículos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CADASTRO DA FROTA</p><h1>Veículos</h1><p className="muted">Cadastre e consulte a frota. O KM atual é preenchido automaticamente pelo último abastecimento.</p></div>{isFuelingAdmin&&<button className="primary" onClick={openNew}><Plus size={17}/> Novo veículo</button>}</div><div className="panel"><div className="filters"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por placa, modelo ou tipo…"/></div><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>Todos</option><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select><span className="result-count">{filtered.length} veículo(s)</span></div><VehicleTable vehicles={filtered} currentKmByVehicle={currentKmByVehicle} onEdit={isFuelingAdmin?openEdit:null} onDelete={isFuelingAdmin?deleteVehicle:null}/>{filtered.length===0&&<div className="empty">Nenhum veículo corresponde à busca.</div>}</div></section>}
- {page==='Equipe'&&<TeamPanel client={supabase} admin={isFuelingAdmin} notify={notify}/>} 
+ {page==='Equipe'&&<TeamPanel client={supabase} admin={isFuelingAdmin} manager={isManager} notify={notify}/>} 
  {page==='Abastecimentos'&&<section className="content">
    <div className="page-heading fenix-fuelings-heading">
      <div><p className="eyebrow">CONTROLE DE COMBUSTÍVEL</p><h1>Abastecimentos</h1>
@@ -1950,12 +1950,23 @@ function BrandHero(){
 }
 function Stat({icon:Icon,label,value,note}){return <div className="stat-card"><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{value}</strong><small>{note}</small></div>}
 
-function TeamPanel({client,admin,notify}){
+function TeamPanel({client,admin,manager,notify}){
+ const canViewTeam=admin||manager;
  const empty=()=>({full_name:'',email:'',password:'',phone:'',job_title:'',role:'driver',active:true,permissions:{receive_fuel_alerts:true,edit_fueling_once:false,request_maintenance:false,view_reports:false,view_maintenance:false}});
- const flags={receive_fuel_alerts:'Receber alertas',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
- const [people,setPeople]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
- async function reload(){if(!client||!admin)return;const {data,error}=await client.from('profiles').select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false});if(error)notify(error.message);else setPeople(data||[])}
- useEffect(()=>{reload()},[admin]);
+ const flags={receive_fuel_alerts:'Receber alertas (configuração para a próxima etapa)',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Manutenções (em preparação)'};
+ const [people,setPeople]=useState([]),[teamEvents,setTeamEvents]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
+ async function reload(){
+  if(!client||!canViewTeam)return;
+  const [peopleResult,auditResult]=await Promise.all([
+    client.from('profiles').select('id,full_name,role,job_title,phone,active,permissions').order('created_at',{ascending:false}),
+    client.from('fenix_team_audit').select('id,actor_id,member_id,action,before_data,after_data,created_at').order('created_at',{ascending:false}).limit(20)
+  ]);
+  if(peopleResult.error)notify('Falha ao carregar a equipe: '+peopleResult.error.message);
+  else setPeople(peopleResult.data||[]);
+  if(auditResult.error)notify('Falha ao carregar auditoria: '+auditResult.error.message);
+  else setTeamEvents(auditResult.data||[]);
+ }
+ useEffect(()=>{reload()},[canViewTeam]);
  function openNew(){setEditId(null);setForm(empty());setTeamError('');setOpened(true)}
  function openEdit(p){setEditId(p.id);setForm({...empty(),...p,permissions:{...empty().permissions,...p.permissions}});setTeamError('');setOpened(true)}
  async function save(e){
@@ -1978,8 +1989,25 @@ function TeamPanel({client,admin,notify}){
  }
  return <section className="content">
  <div className="page-heading"><div><p className="eyebrow">CONTROLE DE ACESSO</p><h1>Equipe</h1><p className="muted">Contas e permissões por colaborador, sem veículo fixo.</p></div>{admin&&<button type="button" className="primary" onClick={openNew}><Plus size={17}/> Novo colaborador</button>}</div>
- {admin?<div className="panel" style={{padding:20}}><p><b>{people.filter(p=>p.active).length}</b> ativos · <b>{people.filter(p=>p.role==='driver').length}</b> motoristas · <b>{people.filter(p=>p.role==='manager').length}</b> gestores</p>
- <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{people.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{p.role!=='admin'&&<button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>}</td></tr>)}</tbody></table></div></div>:<div className="panel"><p>Somente o administrador pode gerenciar contas.</p></div>}
+ {canViewTeam?<div className="panel" style={{padding:20}}><p><b>{people.filter(p=>p.active).length}</b> ativos · <b>{people.filter(p=>p.role==='driver').length}</b> motoristas · <b>{people.filter(p=>p.role==='manager').length}</b> gestores</p>
+ <div className="table-wrap"><table><thead><tr><th>NOME</th><th>CARGO</th><th>PERFIL</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{people.map(p=><tr key={p.id}><td><b>{p.full_name}</b><small>{p.phone||'—'}</small></td><td>{p.job_title||'—'}</td><td>{p.role==='admin'?'Administrador':p.role==='manager'?'Gestor de Pátio':'Motorista'}</td><td>{p.active?'Ativo':'Desativado'}</td><td>{admin&&p.role!=='admin'&&<button type="button" className="secondary" onClick={()=>openEdit(p)}><Pencil size={15}/> Editar</button>}</td></tr>)}</tbody></table></div>
+ <div style={{marginTop:24,borderTop:'1px solid #8884',paddingTop:18}}>
+   <h3>Histórico de atividades da equipe</h3>
+   <p className="muted">Criação, alterações de permissões e bloqueios registrados automaticamente. Não é possível editar ou apagar esse histórico nesta tela.</p>
+   {teamEvents.length===0?<p className="muted">Nenhuma alteração de equipe registrada até agora.</p>:
+    <div className="table-wrap"><table><thead><tr><th>DATA</th><th>RESPONSÁVEL</th><th>COLABORADOR</th><th>AÇÃO</th><th>ALTERAÇÕES</th></tr></thead><tbody>
+     {teamEvents.map(event=>{
+       const findName=id=>people.find(p=>p.id===id)?.full_name||'Usuário do sistema';
+       const changes=event.action==='create'?'Cadastro da conta':
+         Object.keys(event.after_data||{}).filter(k=>JSON.stringify(event.after_data?.[k])!==JSON.stringify(event.before_data?.[k]))
+           .map(k=>({role:'Hierarquia',active:'Situação',permissions:'Permissões',full_name:'Nome',phone:'Telefone',job_title:'Cargo'}[k]||k)).join(', ')||'Atualização';
+       return <tr key={event.id}><td>{new Date(event.created_at).toLocaleString('pt-BR')}</td>
+        <td>{findName(event.actor_id)}</td><td>{findName(event.member_id)}</td>
+        <td>{({create:'Criou',update:'Editou',disable:'Desativou',enable:'Ativou'})[event.action]||event.action}</td>
+        <td>{changes}</td></tr>;
+     })}
+    </tbody></table></div>}
+ </div></div>:<div className="panel"><p>Não foi possível consultar a equipe com sua conta atual.</p></div>}
  {opened&&admin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setOpened(false)}}><section className="modal"><div className="modal-heading"><h2>{editId?'Editar colaborador':'Novo colaborador'}</h2><button type="button" className="icon-btn" onClick={()=>setOpened(false)}><X/></button></div>
  <form className="vehicle-form" onSubmit={save}>
  {teamError&&<div role="alert" style={{padding:12,borderRadius:9,border:'1px solid #dc683c',color:'#ff976b',fontWeight:600,gridColumn:'1 / -1'}}>{teamError}</div>}
