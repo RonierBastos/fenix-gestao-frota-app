@@ -12,60 +12,41 @@ const brazilMonthKey=(value)=>{const parts=new Intl.DateTimeFormat('en-US',{time
 const brazilMonthLabel=(value)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}).format(new Date(value));
 const fuelUnit=t=>t==='GNV'?'m³':'L';
 function useRecords(client,user){
- const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[allowedVehicleIds,setAllowedVehicleIds]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[allowedVehicleIds,setAllowedVehicleIds]=useState([]),[metrics,setMetrics]=useState({per_record:[],monthly:[],arla:[],annual:[]}),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const reload=async()=>{
   if(!client||!user)return;
-  const [v,f,access]=await Promise.all([
+  const [v,f,access,metricResult]=await Promise.all([
     client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),
     client.from('fuelings').select('*,vehicles(plate,model)').eq('driver_id',user.id).is('deleted_at',null).order('fueling_at',{ascending:false}),
-    client.from('fenix_driver_vehicles').select('vehicle_id').eq('driver_id',user.id)
+    client.from('fenix_driver_vehicles').select('vehicle_id').eq('driver_id',user.id),
+    client.rpc('fenix_driver_consumption_metrics')
   ]);
-  if(v.error||f.error||access.error){
-    setError(v.error?.message||f.error?.message||access.error?.message||'Não foi possível atualizar os dados.');
+  if(v.error||f.error||access.error||metricResult.error){
+    setError(v.error?.message||f.error?.message||access.error?.message||metricResult.error?.message||'Não foi possível atualizar os dados.');
     setAllowedVehicleIds([]);
   }else{
     setError('');setVehicles(v.data||[]);
     setFuelings((f.data||[]).sort((a,b)=>new Date(recordTime(b))-new Date(recordTime(a))));
     setAllowedVehicleIds((access.data||[]).map(x=>x.vehicle_id));
+    setMetrics(metricResult.data||{per_record:[],monthly:[],arla:[],annual:[]});
   }
   setLoading(false);
  };
  useEffect(()=>{reload()},[user?.id]);
- return {vehicles,fuelings,allowedVehicleIds,loading,error,reload};
+ return {vehicles,fuelings,allowedVehicleIds,metrics,loading,error,reload};
 }
-function consumption(records,vehicle){
- if(!vehicle)return {average:null,best:null,worst:null,byId:new Map(),estimated:false};
- const groups=new Map(),byId=new Map();
- records.filter(f=>f.vehicle_id===vehicle.id&&!['Arla-32'].includes(f.fuel_type)).forEach(f=>{
-  const key=f.fuel_type;
-  if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push(f);
- });
- let all=[];
- for(const [kind,values] of groups){
-  const sorted=values.slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer)||new Date(recordTime(a))-new Date(recordTime(b)));
-  const full=sorted.filter(f=>['full'].includes(f.tank_fill_status));
-  const anchors=full.length>=2?full:sorted;
-  const estimated=full.length<2;
-  for(let i=1;i<anchors.length;i++){
-   const a=Number(anchors[i-1].odometer),b=Number(anchors[i].odometer);
-   if(b<=a)continue;
-   const qty=sorted.filter(f=>Number(f.odometer)>a&&Number(f.odometer)<=b).reduce((sum,f)=>sum+Number(f.liters||0),0);
-   if(!(qty>0))continue;
-   const value=(b-a)/qty;
-   if(!Number.isFinite(value)||value<=0)continue;
-   if(vehicle.plate?.toUpperCase().replace(/[^A-Z0-9]/g,'')==='SQZ0G45'&&kind!=='GNV'&&value>15)continue;
-   if(anchors[i].exclude_from_adjusted_average)continue;
-   const interval={id:String(anchors[i].id),value,kind,unit:kind==='GNV'?'km/m³':'km/L',estimated,liters:qty,km:b-a};
-   byId.set(interval.id,interval);all.push(interval);
-  }
- }
- // Um combustível diferente não é comparável à média km/L.
- const common=all.filter(x=>x.unit==='km/L');
- return {average:common.length?common.reduce((sum,x)=>sum+x.km,0)/common.reduce((sum,x)=>sum+x.liters,0):null,
- best:common.length?Math.max(...common.map(x=>x.value)):null,
- worst:common.length?Math.min(...common.map(x=>x.value)):null,
- estimated:common.some(x=>x.estimated),byId};
+// Limites equivalentes ao painel administrativo Fênix (km/L).
+const fuelLimits={
+ KZS2C28:[4.5,9.5],SRJ0J93:[5.5,12],SQZ0G45:[6,15]
+};
+function averageLevel(value,plate,unit='km/L'){
+ if(value==null||!Number.isFinite(Number(value)))return 'neutral';
+ if(unit==='km/m³')return 'neutral';
+ const normalized=String(plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const [min,max]=fuelLimits[normalized]||[4,15];
+ if(value<min||value>max)return 'critical';
+ const nearBand=Math.min(min*0.15,(max-min)/4);
+ return value<=min+nearBand||value>=max-nearBand?'warning':'good';
 }
 const initialTab='history';
 const editWithinFiveDays=record=>{
@@ -73,7 +54,7 @@ const editWithinFiveDays=record=>{
  return Number.isFinite(created)&&created<=Date.now()&&Date.now()-created<5*24*60*60*1000;
 };
 export default function DriverWorkspace({client,session,profile,onLogout,theme,onToggleTheme}){
- const {vehicles,fuelings,allowedVehicleIds,loading,error,reload}=useRecords(client,session?.user);
+ const {vehicles,fuelings,allowedVehicleIds,metrics,loading,error,reload}=useRecords(client,session?.user);
  const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
  const [profilePhotoPath,setProfilePhotoPath]=useState(profile?.avatar_path||null),[profilePhotoUrl,setProfilePhotoUrl]=useState('');
@@ -140,7 +121,29 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const today=new Date();
  const currentMonth=brazilMonthKey(today);
  const shown=useMemo(()=>fuelings.filter(f=>(vehicleId==='all'||f.vehicle_id===vehicleId)&&brazilMonthKey(recordTime(f))===currentMonth),[fuelings,vehicleId,currentMonth]);
- const meters=useMemo(()=>consumption(fuelings,selected),[fuelings,selected]);
+ const metricByRecord=useMemo(()=>new Map((metrics.per_record||[]).map(m=>[String(m.id),m])),[metrics]);
+ const currentFuelMetrics=useMemo(()=>{
+   const rows=(metrics.monthly||[]).filter(m=>m.vehicle_id===vehicleId&&m.month===currentMonth);
+   if(!rows.length)return null;
+   const primary=rows.find(m=>m.fuel_type===selected?.fuel)||rows.find(m=>m.fuel_type!=='GNV')||rows[0];
+   return {...primary,unit:primary.fuel_type==='GNV'?'km/m³':'km/L'};
+ },[metrics,vehicleId,currentMonth,selected?.fuel]);
+ const currentArla=useMemo(()=>((metrics.arla||[]).find(m=>m.vehicle_id===vehicleId&&m.month===currentMonth)||null),[metrics,vehicleId,currentMonth]);
+ const annualChart=useMemo(()=>{
+   const year=currentMonth.slice(0,4);
+   const source=new Map((metrics.annual||[]).filter(m=>m.month.startsWith(year)).map(m=>[m.month,m]));
+   return Array.from({length:12},(_,index)=>{
+     const month=year+'-'+String(index+1).padStart(2,'0');
+     return {month,index,average:source.get(month)?.average??null};
+   });
+ },[metrics,currentMonth]);
+ const chartMaximum=Math.max(1,...annualChart.map(m=>Number(m.average)||0));
+ const annualAverage=useMemo(()=>{
+   const entries=(metrics.annual||[]).filter(m=>m.month.startsWith(currentMonth.slice(0,4)));
+   const km=entries.reduce((n,m)=>n+Number(m.km||0),0);
+   const liters=entries.reduce((n,m)=>n+Number(m.liters||0),0);
+   return liters>0?km/liters:null;
+ },[metrics,currentMonth]);
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
  const startNew=()=>{
   if(!allowedVehicles.length){setMessage('Nenhum caminhão autorizado para novos abastecimentos. Solicite a vinculação ao administrador.');setTab('history');return;}
@@ -224,7 +227,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      <div className="driver-section-title"><div><strong>Meus abastecimentos</strong><small className="driver-month-caption">{brazilMonthLabel(today)}</small></div><span>{shown.length} registros</span><button onClick={reload} title="Atualizar"><RefreshCw size={17}/></button></div>
      {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Você não possui abastecimentos registrados neste mês. Toque em + para adicionar.</p></div>:
      <div className="driver-history-list">{shown.map(f=>{
-       const v=vehicles.find(v=>v.id===f.vehicle_id),avg=vehicleId==='all'?consumption(fuelings,v).byId.get(String(f.id)):meters.byId.get(String(f.id));
+       const v=vehicles.find(v=>v.id===f.vehicle_id),avg=metricByRecord.get(String(f.id));
        const editable=canEditOnce&&f.created_by===session.user.id&&!usedEdits.has(String(f.id))&&editWithinFiveDays(f);
        return <article className="driver-fuel-card" key={f.id}>
         <div className="driver-fuel-top"><span className="driver-fuel-icon"><Fuel size={22}/></span><div><strong>{v?.plate||f.vehicles?.plate||'Veículo'}</strong><small>{f.station||'Posto não informado'}</small><em>{f.fuel_type}</em></div><time>{formattedDate(f)}</time></div>
@@ -235,17 +238,54 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
          <div><span><Droplets size={15}/> Quantidade</span><strong>{fmt(f.liters,2)} {fuelUnit(f.fuel_type)}</strong></div>
          <div><span>Preço/{fuelUnit(f.fuel_type)}</span><strong>{cash(f.unit_price||Number(f.total_amount)/Number(f.liters))}</strong></div>
          <div><span><Gauge size={15}/> Hodômetro</span><strong>{Number(f.odometer).toLocaleString('pt-BR')} km</strong></div>
-         <div><span>Média</span><strong className={avg?'driver-average-highlight':''}>{avg?fmt(avg.value)+' '+avg.unit:'—'}</strong></div>
+         <div><span>Média</span><strong className={'driver-avg-value is-'+averageLevel(avg?.average,v?.plate,avg?.unit)}>{avg?fmt(avg.average)+' '+avg.unit:'—'}</strong></div>
         </div>
         {editable&&<button className="driver-edit-entry" onClick={()=>startEdit(f)}><Pencil size={14}/> Corrigir (1 vez em até 5 dias)</button>}
        </article>
       })}</div>}
     </>}
     {tab==='averages'&&<section className="driver-metrics">
-      {vehicleId==='all'?<div className="driver-empty"><Gauge size={30}/><strong>Escolha um caminhão</strong><p>As médias são calculadas separadamente por veículo e combustível.</p></div>:
-       <><div className="driver-average-hero"><span><Gauge size={19}/> MÉDIA GERAL</span><strong>{meters.average==null?'—':fmt(meters.average)}</strong><small>km/L</small></div>
-       <div className="driver-average-pair"><article className="best"><span>Melhor média</span><strong>{meters.best==null?'—':fmt(meters.best)}</strong><small>km/L</small></article><article className="worst"><span>Pior média</span><strong>{meters.worst==null?'—':fmt(meters.worst)}</strong><small>km/L</small></article></div>
-       <p className="driver-average-note">{meters.average==null?'Ainda não existem intervalos suficientes para calcular o consumo.':meters.estimated?'Alguns intervalos são estimados porque não há dois tanques cheios confirmados.':'Valores calculados com intervalos de abastecimento disponíveis.'} GNV e Arla-32 não são misturados à média em km/L.</p></>}
+      {vehicleId==='all'?
+       <div className="driver-year-card">
+        <div className="driver-year-heading"><div><span>EVOLUÇÃO DE CONSUMO</span><h2>Média anual · {currentMonth.slice(0,4)}</h2></div><BarChart3 size={25}/></div>
+        <div className="driver-year-summary"><strong>{annualAverage==null?'—':fmt(annualAverage)}</strong><span>km/L · média do ano</span></div>
+        <div className="driver-year-bars" role="img" aria-label="Gráfico de médias mensais de combustível no ano">
+         {annualChart.map(m=>{
+           const label=new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'}).format(new Date(Date.UTC(Number(currentMonth.slice(0,4)),m.index,1))).replace('.','');
+           return <div className="driver-year-bar" key={m.month}
+              title={label+': '+(m.average==null?'Sem dados':fmt(m.average)+' km/L')}>
+             <div className="driver-bar-track"><div className={m.average==null?'driver-bar-empty':'driver-bar-fill'}
+                style={{height:m.average==null?'5px':Math.max(8,Number(m.average)/chartMaximum*100)+'%'}}/></div>
+             <span>{label}</span>
+            </div>;
+         })}
+        </div>
+        <p className="driver-year-footnote">Média ponderada por quilometragem e litros dos veículos do seu histórico, mês a mês.</p>
+       </div>:
+       <div className="driver-monthly-panel">
+        <header className="driver-monthly-header">
+          <span className="driver-monthly-icon"><Truck size={23}/></span>
+          <div><small>DESEMPENHO DO MÊS</small><h2>{selected?.plate||'Caminhão'}</h2><p>{selected?.model||''} · {brazilMonthLabel(today)}</p></div>
+        </header>
+        <div className="driver-average-hero">
+          <span><Gauge size={18}/> MÉDIA DO MÊS</span>
+          <strong className={'is-'+averageLevel(currentFuelMetrics?.average,selected?.plate,currentFuelMetrics?.unit)}>
+            {currentFuelMetrics?.average==null?'—':fmt(currentFuelMetrics.average)}
+          </strong>
+          <small>{currentFuelMetrics?.unit||'km/L'}</small>
+          <div className="driver-fuel-name">{currentFuelMetrics?.fuel_type||selected?.fuel||'Combustível não informado'}</div>
+        </div>
+        <div className="driver-average-pair">
+          <article className="best"><span>Melhor média</span><strong>{currentFuelMetrics?.best==null?'—':fmt(currentFuelMetrics.best)}</strong><small>{currentFuelMetrics?.unit||'km/L'}</small></article>
+          <article className="worst"><span>Pior média</span><strong>{currentFuelMetrics?.worst==null?'—':fmt(currentFuelMetrics.worst)}</strong><small>{currentFuelMetrics?.unit||'km/L'}</small></article>
+        </div>
+        {currentArla&&<div className="driver-arla-card">
+          <div><Droplets size={20}/><strong>Consumo de Arla-32</strong></div>
+          <section><span><b>{fmt(currentArla.km_per_liter)}</b><small>km/L de Arla</small></span>
+             <span><b>{fmt(currentArla.liters_per_100km)}</b><small>L/100 km</small></span></section>
+        </div>}
+        {currentFuelMetrics==null&&<p className="driver-monthly-empty">Ainda não há intervalos de consumo suficientes para este caminhão neste mês.</p>}
+       </div>}
     </section>}
     {tab==='account'&&<section className="driver-account">
       <div className="driver-account-avatar">{profilePhotoUrl?<img src={profilePhotoUrl} alt="Minha foto de perfil"/>:<UserRound size={30}/>}</div>
