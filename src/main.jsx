@@ -118,13 +118,18 @@ function FuelingAverageBadge({record,metric}){
       :'Sem intervalo confiável de quilometragem e volume para este lançamento.'}>
       <strong>—</strong><small>{record.fuel_type==='Arla-32'?'Arla-32':'Sem média'}</small>
     </span>;
-  const assessment=classifyFuelingAverage(metric.average,metric.min,metric.max);
   const unit=metric.unit;
+  // Os limites configurados são em km/L; não aplicá-los a GNV (km/m³).
+  const assessment=unit==='km/m³'
+    ?{level:'neutral',label:'Sem limite GNV'}
+    :classifyFuelingAverage(metric.average,metric.min,metric.max);
   const tooltip=assessment.label+': '+formatKmL(metric.average).replace('km/L',unit)+
-    '. Faixa configurada para este veículo: '+metric.min.toFixed(2)+' a '+metric.max.toFixed(2)+' '+unit+
+    (unit==='km/m³'
+      ?'. Os limites atuais são em km/L e não se aplicam ao GNV.'
+      :'. Faixa configurada para este veículo: '+metric.min.toFixed(2)+' a '+metric.max.toFixed(2)+' '+unit)+
     (metric.estimated?'. Estimativa: sem dois tanques cheios confirmados.':'')+
     (metric.excluded?'. Intervalo suspeito não considerado na média ajustada.':'')+
-    '. Um abastecimento parcial pode distorcer o km/L aparente.';
+    '. Um abastecimento parcial pode distorcer o consumo aparente.';
   return <span className={'fenix-fuelings-avg-badge is-'+assessment.level} title={tooltip}
     aria-label={tooltip}>
     <strong>{Number(metric.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} {unit}</strong>
