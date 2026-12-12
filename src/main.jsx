@@ -457,7 +457,7 @@ function App(){
     const min=sortedByPrice[0]||null,max=sortedByPrice[sortedByPrice.length-1]||null;
     const stationMap=new Map();
     for(const fueling of source){
-      const raw=String(fueling.station||'').trim().replace(/\\s+/g,' ');
+      const raw=String(fueling.station||'').trim().replace(/\s+/g,' ');
       const key=raw?raw.toLocaleUpperCase('pt-BR'):'SEM POSTO';
       if(!stationMap.has(key))stationMap.set(key,{key,name:raw||'Não informado',count:0,liters:0,cost:0});
       const station=stationMap.get(key);
