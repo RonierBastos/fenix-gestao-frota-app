@@ -134,6 +134,8 @@ function App(){
   const [deletingFueling,setDeletingFueling]=useState(null);
   const [deletingReason,setDeletingReason]=useState('');
   const [historyVehicleFilter,setHistoryVehicleFilter]=useState('Todos');
+  const [historyFuelFilter,setHistoryFuelFilter]=useState('Todos');
+  const [priceAnalysisFuel,setPriceAnalysisFuel]=useState('Diesel S10');
   const [historyStartDate,setHistoryStartDate]=useState('');
   const [historyEndDate,setHistoryEndDate]=useState('');
   const [photoPreview,setPhotoPreview]=useState(null);
@@ -329,7 +331,17 @@ function App(){
     }
     return new Map([...latest].map(([vehicleId,record])=>[vehicleId,record.km]));
   },[fuelings]);
-  const filteredFuelings=useMemo(()=>fuelings.filter(f=>{const d=new Date(fuelingTime(f));const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;const vehicleMatch=historyVehicleFilter==='Todos'||f.vehicle_id===historyVehicleFilter;const startMatch=!historyStartDate||date>=historyStartDate;const endMatch=!historyEndDate||date<=historyEndDate;return vehicleMatch&&startMatch&&endMatch}),[fuelings,historyVehicleFilter,historyStartDate,historyEndDate]);
+  const historyFuelTypes=useMemo(()=>[...new Set(fuelings.map(f=>f.fuel_type).filter(Boolean))]
+    .sort((a,b)=>a.localeCompare(b,'pt-BR')),[fuelings]);
+  const filteredFuelings=useMemo(()=>fuelings.filter(f=>{
+    const d=new Date(fuelingTime(f));
+    const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const vehicleMatch=historyVehicleFilter==='Todos'||f.vehicle_id===historyVehicleFilter;
+    const fuelMatch=historyFuelFilter==='Todos'||f.fuel_type===historyFuelFilter;
+    const startMatch=!historyStartDate||date>=historyStartDate;
+    const endMatch=!historyEndDate||date<=historyEndDate;
+    return vehicleMatch&&fuelMatch&&startMatch&&endMatch;
+  }),[fuelings,historyVehicleFilter,historyFuelFilter,historyStartDate,historyEndDate]);
 
   // Alertas informativos calculados com lançamentos reais; Arla-32 não entra no km/L.
   // Um tanque parcial pode distorcer o valor aparente: isso NÃO comprova falha mecânica.
@@ -410,6 +422,63 @@ function App(){
   const currentCategoryTotal=alertCategory==='abastecimentos'
     ?alertEvents.length:maintenanceAttention.length;
   const filteredFuelingTotal=useMemo(()=>filteredFuelings.reduce((sum,f)=>sum+Number(f.total_amount||0),0),[filteredFuelings]);
+
+  // Indicadores financeiros: somente os abastecimentos ativos da seleção.
+  // Não misturar líquidos (L) com GNV (m³), nem preços de combustíveis diferentes.
+  const volumeSummary=useMemo(()=>{
+    let liters=0,cubicMeters=0;
+    for(const fueling of filteredFuelings){
+      const quantity=Number(fueling.liters);
+      if(!Number.isFinite(quantity)||quantity<=0)continue;
+      if(fueling.fuel_type==='GNV')cubicMeters+=quantity;
+      else liters+=quantity;
+    }
+    return {liters,cubicMeters};
+  },[filteredFuelings]);
+  const selectedPriceFuel=historyFuelFilter!=='Todos'
+    ?historyFuelFilter
+    :historyFuelTypes.includes(priceAnalysisFuel)?priceAnalysisFuel:(historyFuelTypes[0]||'');
+  const pricingSummary=useMemo(()=>{
+    const unit=selectedPriceFuel==='GNV'?'m³':'L';
+    const source=filteredFuelings.filter(f=>{
+      const qty=Number(f.liters),total=Number(f.total_amount),price=fuelingUnitPrice(f);
+      return f.fuel_type===selectedPriceFuel&&Number.isFinite(qty)&&qty>0&&
+        Number.isFinite(total)&&total>=0&&Number.isFinite(price)&&price>0;
+    });
+    const totalLiters=source.reduce((acc,f)=>acc+Number(f.liters),0);
+    const totalCost=source.reduce((acc,f)=>acc+Number(f.total_amount),0);
+    const weightedPrice=totalLiters>0?totalCost/totalLiters:null;
+    const sortedByPrice=source.slice().sort((a,b)=>fuelingUnitPrice(a)-fuelingUnitPrice(b));
+    const min=sortedByPrice[0]||null,max=sortedByPrice[sortedByPrice.length-1]||null;
+    const stationMap=new Map();
+    for(const fueling of source){
+      const raw=String(fueling.station||'').trim().replace(/\\s+/g,' ');
+      const key=raw?raw.toLocaleUpperCase('pt-BR'):'SEM POSTO';
+      if(!stationMap.has(key))stationMap.set(key,{key,name:raw||'Não informado',count:0,liters:0,cost:0});
+      const station=stationMap.get(key);
+      station.count++;
+      station.liters+=Number(fueling.liters);
+      station.cost+=Number(fueling.total_amount);
+    }
+    const stations=[...stationMap.values()].map(row=>({
+      ...row,weightedPrice:row.liters>0?row.cost/row.liters:null
+    })).sort((a,b)=>a.weightedPrice-b.weightedPrice);
+    return {unit,count:source.length,totalLiters,totalCost,weightedPrice,min,max,stations};
+  },[filteredFuelings,selectedPriceFuel]);
+  const monthlyFuelSpend=useMemo(()=>{
+    const months=new Map();
+    for(const fueling of filteredFuelings){
+      const date=new Date(fuelingTime(fueling)),total=Number(fueling.total_amount);
+      if(!Number.isFinite(date.getTime())||!Number.isFinite(total))continue;
+      const key=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+      months.set(key,(months.get(key)||0)+total);
+    }
+    return [...months].sort(([a],[b])=>a.localeCompare(b)).slice(-12).map(([key,total])=>({
+      key,total,label:new Date(Number(key.slice(0,4)),Number(key.slice(5,7))-1,1)
+        .toLocaleDateString('pt-BR',{month:'short',year:'numeric'})
+    }));
+  },[filteredFuelings]);
+  const monthlyFuelMaximum=Math.max(0,...monthlyFuelSpend.map(item=>item.total));
   // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
   const consumptionSummary=useMemo(()=>{
     const distanceFuelTypes=['Diesel S10','Diesel S500','Gasolina','Etanol','GNV'];
