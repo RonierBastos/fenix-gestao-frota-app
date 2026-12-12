@@ -99,14 +99,16 @@ function FuelTankGauge({record}){
   return <span className={'fenix-fuel-tank-gauge '+(full?'is-full':partial?'is-partial':'is-unknown')+
     (inferred?' is-presumed':'')} title={description} aria-label={'Tanque: '+description}>
     <svg viewBox="0 0 34 30" width="30" height="27" aria-hidden="true" focusable="false">
-      <path d="M10 4V2.5h10V4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
-      <rect x="3.5" y="5" width="23" height="21" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7"/>
-      {(full||partial)&&<rect x="6" y={full?8:16} width="18" height={full?15:7}
-        rx="1.2" fill="currentColor" opacity={inferred?0.6:0.95}/>}
-      {!full&&!partial&&<text x="15" y="20" textAnchor="middle"
-        fontSize="13" fontWeight="800" fill="currentColor">?</text>}
-      <path d="M26.8 11h2.5a2 2 0 0 1 2 2v7h-4.5" fill="none"
-        stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+      {/* Bomba de combustível com mangueira e bico. */}
+      <rect x="4.5" y="7" width="19" height="19" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.7"/>
+      <rect x="7.5" y="10" width="13" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4"/>
+      {(full||partial)&&<rect x="7.7" y={full?10.2:13.6} width="12.6" height={full?6.6:3.2}
+        rx="0.8" fill="currentColor" opacity={inferred?0.6:0.85}/>}
+      {!full&&!partial&&<text x="14" y="16" textAnchor="middle"
+        fontSize="7" fontWeight="800" fill="currentColor">?</text>}
+      <path d="M10 7V4h8v3M10 26v2h8v-2M23.5 10h3l3.5 4v8.5a2.2 2.2 0 0 1-4.4 0v-4"
+        fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M26.5 10v4h3.2" fill="none" stroke="currentColor" strokeWidth="1.4"/>
     </svg>
     <small>{text}</small>
   </span>;
@@ -116,7 +118,7 @@ function FuelingAverageBadge({record,metric}){
     title={record.fuel_type==='Arla-32'
       ?'Arla-32 não possui média em km/L por abastecimento.'
       :'Sem intervalo confiável de quilometragem e volume para este lançamento.'}>
-      <strong>—</strong><small>{record.fuel_type==='Arla-32'?'Arla-32':'Sem média'}</small>
+      <strong>—</strong>
     </span>;
   const unit=metric.unit;
   // Os limites configurados são em km/L; não aplicá-los a GNV (km/m³).
@@ -133,7 +135,6 @@ function FuelingAverageBadge({record,metric}){
   return <span className={'fenix-fuelings-avg-badge is-'+assessment.level} title={tooltip}
     aria-label={tooltip}>
     <strong>{Number(metric.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} {unit}</strong>
-    <small>{assessment.label}{metric.estimated?' · estim.':''}</small>
   </span>;
 }
 function formatKmL(value){return Number(value).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km/L';}
@@ -1378,17 +1379,12 @@ function App(){
               {group.items.map(item=><div className="fenix-fuelings-average-line" key={item.fuelType}>
                 <div className="fenix-fuelings-average-name">
                   <span className={'fenix-fuelings-fuel-tag '+(item.kind==='arla'?'is-arla':'')}>{item.fuelType}</span>
-                  <small>{item.excludedIntervals>0?'Média ajustada':item.estimated?'Estimativa histórica':'Tanque cheio confirmado'}</small>
+                  
                 </div>
                 <div className="fenix-fuelings-average-value">
                   <strong>{Number(item.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong>
                   <span>{item.kind==='arla'?'L/100 km':item.kind==='gnv'?'km/m³':'km/L'}</span>
                 </div>
-                <small className="fenix-fuelings-average-caption">
-                  {item.excludedIntervals>0
-                    ?`${item.intervals-item.excludedIntervals} de ${item.intervals} intervalos válidos · Bruta: ${Number(item.rawAverage).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L`
-                    :`${item.intervals} intervalo(s) analisado(s)`}
-                </small>
               </div>)}
             </div>
           </article>)}
@@ -1555,7 +1551,7 @@ function App(){
                 <small>{f.vehicles?.model||vehicles.find(v=>v.id===f.vehicle_id)?.model||''}</small></td>
               <td className="fenix-fuelings-km">{Number(f.odometer).toLocaleString('pt-BR')} km</td>
               <td><div className="fenix-fuelings-fuel-stack">
-                <span className={'fenix-fuelings-fuel-tag '+(f.fuel_type==='Arla-32'?'is-arla':'')}>{f.fuel_type}</span>
+                <span className="fenix-fuelings-fuel-tag" style={{color:'inherit',background:'transparent',borderColor:'transparent'}}>{f.fuel_type}</span>
                 <FuelTankGauge record={f}/>
               </div></td>
               <td className="fenix-fuelings-number">{Number(f.liters).toLocaleString('pt-BR',{maximumFractionDigits:3})} {f.fuel_type==='GNV'?'m³':'L'}</td>
@@ -1590,11 +1586,7 @@ function App(){
             onClick={()=>setHistoryPage(p=>Math.min(historyPageCount,p+1))}>Próxima →</button>
         </div>
       </nav>}
-      <div className="fenix-fuelings-history-legend" aria-label="Legenda das médias de consumo">
-        <span><i className="fenix-fuelings-legend-dot is-good"/> Verde: dentro dos limites</span>
-        <span><i className="fenix-fuelings-legend-dot is-warning"/> Amarelo: perto dos limites</span>
-        <span><i className="fenix-fuelings-legend-dot is-critical"/> Vermelho: abaixo do mínimo ou acima do máximo</span>
-      </div>
+
       <p className="fenix-fuelings-table-tip">
         As faixas usam os limites de consumo definidos em <b>Alertas</b> para cada veículo.
         A média por abastecimento é <b>aparente</b>: os ciclos sem dois tanques cheios confirmados
