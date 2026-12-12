@@ -1,0 +1,635 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createClient } from '@supabase/supabase-js';
+import { LayoutDashboard, Truck, Users, Wrench, Fuel, FileText, Bell, Plus, Search, LogOut, Menu, X, ShieldCheck, Cloud, CloudOff, Pencil, Trash2, CheckCircle2, AlertTriangle, Sun, Moon } from 'lucide-react';
+import './styles.css';
+import './fenix-theme.css';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = supabaseUrl && supabaseKey && !supabaseUrl.includes('SEU-PROJETO') ? createClient(supabaseUrl, supabaseKey) : null;
+const demoVehicles = [
+  {id:'demo-1',plate:'ABC1D23',model:'Iveco Daily',kind:'Guincho plataforma',fuel:'Diesel S500',odometer:85420,status:'Em operação',notes:'',created_at:new Date().toISOString()},
+  {id:'demo-2',plate:'DEF4G56',model:'Mercedes-Benz Sprinter',kind:'Guincho leve',fuel:'Diesel S500',odometer:62150,status:'Em operação',notes:'',created_at:new Date().toISOString()},
+  {id:'demo-3',plate:'GHI7J89',model:'VW Delivery',kind:'Guincho pesado',fuel:'Diesel S500',odometer:109830,status:'Manutenção próxima',notes:'',created_at:new Date().toISOString()},
+  {id:'demo-4',plate:'JKL2M34',model:'Fiat Strada',kind:'Apoio',fuel:'Flex',odometer:38900,status:'Em operação',notes:'',created_at:new Date().toISOString()}
+];
+const nav = [
+  ['Painel',LayoutDashboard],['Veículos',Truck],['Equipe',Users],['Abastecimentos',Fuel],['Manutenção',Wrench],['Relatórios',FileText],['Alertas',Bell]
+];
+function readLocal(){try{return JSON.parse(localStorage.getItem('fenix_vehicles')||'null')||demoVehicles}catch{return demoVehicles}}
+// Data e hora locais do motorista no momento em que abre um novo abastecimento.
+function currentLocalDateTime(){
+  const now=new Date();
+  const p=n=>String(n).padStart(2,'0');
+  return `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}T${p(now.getHours())}:${p(now.getMinutes())}`;
+}
+function fuelingTime(record){return record.fueling_at||record.created_at;}
+// Não inferir tanque cheio dos relatórios históricos: o sistema antigo não coletava essa informação.
+function tankStatus(record){
+  if(['full','partial','unknown','assumed_full','assumed_partial'].includes(record?.tank_fill_status))return record.tank_fill_status;
+  return record?.full_tank ? 'full' : 'partial';
+}
+// Regra operacional da Fênix: desconsiderar somente os intervalos do SQZ0G45 acima de 15 km/L.
+// Nunca excluir o abastecimento do histórico de valores e litros.
+function excludeFromAdjustedFuelAverage(plate,record,km,liters){
+  const normalizedPlate=String(plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(normalizedPlate!=='SQZ0G45')return false;
+  return record?.exclude_from_adjusted_average===true || (km>0 && liters>0 && km/liters>15);
+}
+function tankStatusLabel(record){
+  const status=tankStatus(record);
+  if(status==='full')return 'Cheio confirmado';
+  if(status==='partial')return 'Parcial confirmado';
+  if(status==='assumed_full')return 'Cheio presumido (histórico)';
+  if(status==='assumed_partial')return 'Parcial presumido (histórico)';
+  return record?.exclude_from_adjusted_average ? 'Não informado · intervalo suspeito' : 'Não informado';
+}
+function localDateTimeInput(value){
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()))return currentLocalDateTime();
+  const p=n=>String(n).padStart(2,'0');
+  return `${date.getFullYear()}-${p(date.getMonth()+1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
+}
+function fuelingUnitPrice(record){
+  const stored=Number(record.unit_price);
+  if(record.unit_price!==null&&record.unit_price!==undefined&&Number.isFinite(stored))return stored;
+  const quantity=Number(record.liters),total=Number(record.total_amount);
+  return quantity>0&&Number.isFinite(total)?total/quantity:null;
+}
+// Atualiza o valor total ao editar quantidade ou preço unitário, arredondando para centavos.
+function totalFromQuantityAndPrice(quantity,price){
+  if(quantity===''||price==='')return null;
+  const q=Number(quantity),p=Number(price);
+  return Number.isFinite(q)&&Number.isFinite(p)&&q>0&&p>=0 ? (Math.round((q*p+Number.EPSILON)*100)/100).toFixed(2) : null;
+}
+function App(){
+ const [theme,setTheme]=useState(()=>{
+   try{return localStorage.getItem('fenix_theme')==='dark'?'dark':'light'}catch{return 'light'}
+ });
+ useEffect(()=>{
+   document.documentElement.setAttribute('data-fenix-theme',theme);
+   try{localStorage.setItem('fenix_theme',theme)}catch{}
+ },[theme]);
+ const [session,setSession]=useState(null); const [profile,setProfile]=useState(null); const [authReady,setAuthReady]=useState(!supabase); const [vehicles,setVehicles]=useState(readLocal); const [page,setPage]=useState('Painel'); const [search,setSearch]=useState(''); const [statusFilter,setStatusFilter]=useState('Todos'); const [showForm,setShowForm]=useState(false); const [editing,setEditing]=useState(null); const [mobileNav,setMobileNav]=useState(false); const [toast,setToast]=useState(''); const [busy,setBusy]=useState(false); const [form,setForm]=useState({plate:'',model:'',kind:'Guincho plataforma',fuel:'Diesel S500',odometer:'',status:'Em operação',notes:''});
+  const [recoveringPassword,setRecoveringPassword]=useState(() => window.location.hash.includes('type=recovery'));
+  const [showForgotPassword,setShowForgotPassword]=useState(false);
+  const [authNotice,setAuthNotice]=useState('');
+  const [authBusy,setAuthBusy]=useState(false);
+  const [fuelings,setFuelings]=useState([]);
+  const [isFuelingAdmin,setIsFuelingAdmin]=useState(false);
+  const [editingFueling,setEditingFueling]=useState(null);
+  const [editFuelingForm,setEditFuelingForm]=useState(null);
+  const [replacementReceipt,setReplacementReceipt]=useState(null);
+  const [replacementOdometer,setReplacementOdometer]=useState(null);
+  const [deletingFueling,setDeletingFueling]=useState(null);
+  const [deletingReason,setDeletingReason]=useState('');
+  const [historyVehicleFilter,setHistoryVehicleFilter]=useState('Todos');
+  const [historyStartDate,setHistoryStartDate]=useState('');
+  const [historyEndDate,setHistoryEndDate]=useState('');
+  const [photoPreview,setPhotoPreview]=useState(null);
+  const [photoLoading,setPhotoLoading]=useState(false);
+  const [receiptPhoto,setReceiptPhoto]=useState(null);
+  const [odometerPhoto,setOdometerPhoto]=useState(null);
+  const receiptPhotoInput=useRef(null);
+  const odometerPhotoInput=useRef(null);
+  const [fuelingForm,setFuelingForm]=useState(()=>({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'unknown',notes:''}));
+  // Quando o motorista entra no módulo com um formulário vazio, registra aquele instante.
+  useEffect(()=>{
+    if(page!=='Abastecimentos')return;
+    setFuelingForm(previous=>previous.vehicle_id||previous.odometer||previous.liters||previous.unit_price||previous.total_amount
+      ? previous : {...previous,fueling_at:currentLocalDateTime()});
+  },[page]);
+  function changeFuelQuantity(quantity){
+    setFuelingForm(previous=>{
+      const total=totalFromQuantityAndPrice(quantity,previous.unit_price);
+      return {...previous,liters:quantity,total_amount:total===null?previous.total_amount:total};
+    });
+  }
+  function changeUnitPrice(price){
+    setFuelingForm(previous=>{
+      const total=totalFromQuantityAndPrice(previous.liters,price);
+      return {...previous,unit_price:price,total_amount:total===null?previous.total_amount:total};
+    });
+  }
+ const onlineMode=!!supabase;
+ useEffect(()=>{if(!supabase){setAuthReady(true);return} supabase.auth.getSession().then(async({data})=>{setSession(data.session);if(data.session) await loadProfile(data.session.user.id);setAuthReady(true)});const {data:{subscription}}=supabase.auth.onAuthStateChange(async(event,s)=>{if(event==='PASSWORD_RECOVERY')setRecoveringPassword(true);setSession(s);if(s){await loadProfile(s.user.id)}else setProfile(null)});return()=>subscription.unsubscribe()},[]);
+ async function loadProfile(uid){const {data}=await supabase.from('profiles').select('*').eq('id',uid).maybeSingle();setProfile(data||null)}
+ // Permissão vem exclusivamente do Supabase; nomes e e-mails não concedem privilégios.
+ useEffect(()=>{
+   let active=true;
+   setIsFuelingAdmin(false);
+   if(!supabase||!session?.user?.id)return ()=>{active=false};
+   supabase.rpc('fenix_is_admin').then(({data,error})=>{
+     if(!active)return;
+     if(error){console.warn('Não foi possível verificar permissão administrativa:',error.message);return;}
+     setIsFuelingAdmin(data===true);
+   });
+   return ()=>{active=false};
+ },[session?.user?.id]);
+ async function loadVehicles(){if(!supabase||!session)return;const {data,error}=await supabase.from('vehicles').select('*').order('plate');if(error){notify('Não foi possível carregar veículos: '+error.message);return}setVehicles(data||[])}
+  async function loadFuelings(){if(!supabase||!session)return;const {data,error}=await supabase.from('fuelings').select('*, vehicles(plate, model)').is('deleted_at',null).order('created_at',{ascending:false});if(error){notify('Não foi possível carregar abastecimentos: '+error.message);return}setFuelings((data||[]).slice().sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))))}
+  const filteredFuelings=useMemo(()=>fuelings.filter(f=>{const d=new Date(fuelingTime(f));const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;const vehicleMatch=historyVehicleFilter==='Todos'||f.vehicle_id===historyVehicleFilter;const startMatch=!historyStartDate||date>=historyStartDate;const endMatch=!historyEndDate||date<=historyEndDate;return vehicleMatch&&startMatch&&endMatch}),[fuelings,historyVehicleFilter,historyStartDate,historyEndDate]);
+  const filteredFuelingTotal=useMemo(()=>filteredFuelings.reduce((sum,f)=>sum+Number(f.total_amount||0),0),[filteredFuelings]);
+  // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
+  const consumptionSummary=useMemo(()=>{
+    const distanceFuelTypes=['Diesel S10','Diesel S500','Gasolina','Etanol','GNV'];
+    const vehicleIds=[...new Set(fuelings.map(f=>f.vehicle_id))];
+    const results=[];
+    for(const vehicleId of vehicleIds){
+      const vehicle=vehicles.find(v=>v.id===vehicleId);
+      const records=fuelings.filter(f=>f.vehicle_id===vehicleId).slice().sort((a,b)=>new Date(fuelingTime(a))-new Date(fuelingTime(b)));
+      for(const fuelType of distanceFuelTypes){
+        const fuelRecords=records.filter(f=>f.fuel_type===fuelType);
+        const validRecords=fuelRecords.filter(f=>Number.isFinite(Number(f.odometer)));
+        const confirmedFull=validRecords.filter(f=>tankStatus(f)==='full');
+        // Sem dois tanques CHEIOS confirmados, só há estimativa no período inteiro.
+        // Abastecimentos parciais/desconhecidos entram na soma dos litros entre as pontas.
+        const estimated=confirmedFull.length<2;
+        const anchors=estimated?validRecords:confirmedFull;
+        let totalKm=0,totalQuantity=0,intervals=0,adjustedKm=0,adjustedQuantity=0,excludedIntervals=0;
+        for(let i=1;i<anchors.length;i++){
+          const previous=Number(anchors[i-1].odometer), current=Number(anchors[i].odometer);
+          const distance=current-previous;
+          if(distance<=0)continue;
+          const quantity=fuelRecords.filter(f=>Number(f.odometer)>previous&&Number(f.odometer)<=current).reduce((sum,f)=>sum+Number(f.liters||0),0);
+          if(quantity<=0)continue;
+          totalKm+=distance;totalQuantity+=quantity;intervals++;
+          // A exclusão é uma comparação opcional, não muda o consumo do histórico.
+          if(excludeFromAdjustedFuelAverage(vehicle?.plate||records[0]?.vehicles?.plate,anchors[i],distance,quantity)){excludedIntervals++;}
+          else{adjustedKm+=distance;adjustedQuantity+=quantity;}
+        }
+        const rawAverage=totalQuantity>0?totalKm/totalQuantity:null;
+        const adjustedAverage=excludedIntervals>0&&adjustedQuantity>0?adjustedKm/adjustedQuantity:null;
+        // Exibir a média sem o intervalo sinalizado no SQZ. Nos demais veículos, preservar a média original.
+        if(fuelRecords.length)results.push({vehicleId,plate:vehicle?.plate||records[0]?.vehicles?.plate||'Veículo',model:vehicle?.model||records[0]?.vehicles?.model||'',fuelType,kind:fuelType==='GNV'?'gnv':'distanceFuel',average:adjustedAverage??rawAverage,rawAverage,intervals,estimated,excludedIntervals,adjustedAverage});
+      }
+      if(vehicle?.fuel==='Diesel S10'){
+        const diesel=records.filter(f=>f.fuel_type==='Diesel S10'&&Number.isFinite(Number(f.odometer)));
+        const verified=diesel.filter(f=>tankStatus(f)==='full');
+        const anchors=verified.length>=2?verified:diesel;
+        let totalKm=0,totalArlaLiters=0,intervals=0;
+        for(let i=1;i<anchors.length;i++){
+          const previous=Number(anchors[i-1].odometer), current=Number(anchors[i].odometer);
+          const distance=current-previous;
+          if(distance<=0)continue;
+          const arlaLiters=records.filter(f=>f.fuel_type==='Arla-32'&&Number(f.odometer)>previous&&Number(f.odometer)<=current).reduce((sum,f)=>sum+Number(f.liters||0),0);
+          totalKm+=distance;totalArlaLiters+=arlaLiters;intervals++;
+        }
+        results.push({vehicleId,plate:vehicle?.plate||'Veículo',model:vehicle?.model||'',fuelType:'Arla-32',kind:'arla',estimated:verified.length<2,average:totalKm>0&&totalArlaLiters>0?totalArlaLiters/totalKm*100:null,intervals});
+      }
+    }
+    return results.filter(r=>(historyVehicleFilter==='Todos'||r.vehicleId===historyVehicleFilter)&&r.average!==null&&Number.isFinite(r.average)&&r.intervals>0);
+  },[fuelings,vehicles,historyVehicleFilter]);
+  async function openFuelingPhoto(path,label){if(!path){notify('Esta foto não tem caminho registrado.');return}setPhotoLoading(true);try{const {data,error}=await supabase.storage.from('abastecimentos').createSignedUrl(path,300);if(error)throw error;setPhotoPreview({url:data.signedUrl,label})}catch(error){notify('Não foi possível abrir a foto: '+(error.message||'erro desconhecido'))}finally{setPhotoLoading(false)}}
+  useEffect(()=>{if(supabase&&session&&(page==='Abastecimentos'||page==='Painel'))loadFuelings()},[session,page]);
+ useEffect(()=>{if(supabase&&session)loadVehicles()},[session]);
+ useEffect(()=>{if(!onlineMode)localStorage.setItem('fenix_vehicles',JSON.stringify(vehicles))},[vehicles,onlineMode]);
+ function notify(msg){setToast(msg);setTimeout(()=>setToast(''),4500)}
+ function openNew(){setEditing(null);setForm({plate:'',model:'',kind:'Guincho plataforma',fuel:'Diesel S500',odometer:'',status:'Em operação',notes:''});setShowForm(true)}
+ function openEdit(v){setEditing(v);setForm({plate:v.plate,model:v.model,kind:v.kind||'Guincho plataforma',fuel:v.fuel||'Diesel S500',odometer:String(v.odometer??''),status:v.status||'Em operação',notes:v.notes||''});setShowForm(true)}
+ async function saveVehicle(e){e.preventDefault();const plate=form.plate.trim().toUpperCase().replace(/\s/g,'');if(!plate||!form.model.trim()||form.odometer===''||Number(form.odometer)<0){notify('Preencha placa, modelo e quilometragem válida.');return}if(vehicles.some(v=>v.plate===plate&&v.id!==editing?.id)){notify('Já existe um veículo cadastrado com essa placa.');return}setBusy(true);const payload={plate,model:form.model.trim(),kind:form.kind,fuel:form.fuel,odometer:Number(form.odometer),status:form.status,notes:form.notes.trim()};
+ if(supabase&&session){let result;if(editing)result=await supabase.from('vehicles').update(payload).eq('id',editing.id).select().single();else result=await supabase.from('vehicles').insert({...payload,created_by:session.user.id}).select().single();if(result.error){notify('Erro ao salvar no banco: '+result.error.message);setBusy(false);return}if(editing)setVehicles(old=>old.map(v=>v.id===editing.id?result.data:v));else setVehicles(old=>[result.data,...old]);}
+ else {if(onlineMode&&!session){notify('Entre com seu usuário para cadastrar veículos.');setBusy(false);return}const record={...payload,id:editing?.id||crypto.randomUUID(),created_at:editing?.created_at||new Date().toISOString()};setVehicles(old=>editing?old.map(v=>v.id===editing.id?record:v):[record,...old]);}
+ setBusy(false);setShowForm(false);notify(onlineMode?'Veículo salvo no banco de dados online.':'Veículo salvo neste navegador. Para uso em equipe, conecte o banco online.');}
+ async function saveFueling(e){
+    e.preventDefault();
+    if(!fuelingForm.vehicle_id||fuelingForm.odometer===''||!Number.isFinite(Number(fuelingForm.odometer))||Number(fuelingForm.odometer)<0||!Number.isFinite(Number(fuelingForm.liters))||Number(fuelingForm.liters)<=0||fuelingForm.unit_price===''||!Number.isFinite(Number(fuelingForm.unit_price))||Number(fuelingForm.unit_price)<=0||fuelingForm.total_amount===''||!Number.isFinite(Number(fuelingForm.total_amount))||Number(fuelingForm.total_amount)<0){notify('Confira veículo, quilometragem, quantidade, preço unitário e valor total.');return}
+    const fuelingDate=new Date(fuelingForm.fueling_at);
+    if(!fuelingForm.fueling_at||!Number.isFinite(fuelingDate.getTime())){notify('Informe uma data e hora válidas para o abastecimento.');return}
+    if(!receiptPhoto||!odometerPhoto){notify('Anexe o comprovante e a foto do hodômetro. Ambos são obrigatórios.');return}
+    for(const [label,file] of [['Comprovante',receiptPhoto],['Foto do hodômetro',odometerPhoto]]){
+      if(!file.type.startsWith('image/')){notify(`${label}: selecione um arquivo de imagem.`);return}
+      if(file.size>5*1024*1024){notify(`${label}: a imagem deve ter no máximo 5 MB.`);return}
+    }
+    if(!supabase||!session){notify('Entre com seu usuário para salvar abastecimentos online.');return}
+    setBusy(true);
+    const uploadedPaths=[];
+    try {
+      const safeName=(file)=>file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+      const uploadPhoto=async(file,kind)=>{
+        const path=`${session.user.id}/${Date.now()}-${crypto.randomUUID()}-${kind}-${safeName(file)}`;
+        const {error:uploadError}=await supabase.storage.from('abastecimentos').upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});
+        if(uploadError) throw new Error(`Falha ao enviar ${kind==='comprovante'?'o comprovante':'a foto do hodômetro'}: ${uploadError.message}`);
+        uploadedPaths.push(path);
+        return path;
+      };
+      const receiptPath=await uploadPhoto(receiptPhoto,'comprovante');
+      const odometerPath=await uploadPhoto(odometerPhoto,'hodometro');
+      const payload={vehicle_id:fuelingForm.vehicle_id,odometer:Number(fuelingForm.odometer),liters:Number(fuelingForm.liters),unit_price:Number(fuelingForm.unit_price),total_amount:Number(fuelingForm.total_amount),fueling_at:fuelingDate.toISOString(),fuel_type:fuelingForm.fuel_type,station:fuelingForm.station.trim(),full_tank:fuelingForm.tank_fill_status==='full',tank_fill_status:fuelingForm.tank_fill_status,notes:fuelingForm.notes.trim(),created_by:session.user.id,receipt_photo_path:receiptPath,odometer_photo_path:odometerPath};
+      const {data,error}=await supabase.from('fuelings').insert(payload).select('*, vehicles(plate, model)').single();
+      if(error) throw new Error(`Erro ao salvar abastecimento: ${error.message}`);
+      setFuelings(old=>[data,...old].sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))));
+      setFuelingForm({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'unknown',notes:''});
+      setReceiptPhoto(null); setOdometerPhoto(null);
+      if(receiptPhotoInput.current)receiptPhotoInput.current.value='';
+      if(odometerPhotoInput.current)odometerPhotoInput.current.value='';
+      notify('Abastecimento e as duas fotos foram salvos no Supabase.');
+    } catch(error){
+      if(uploadedPaths.length){const {error:cleanupError}=await supabase.storage.from('abastecimentos').remove(uploadedPaths);if(cleanupError)console.error('Não foi possível limpar fotos após falha:',cleanupError.message)}
+      notify(error.message||'Não foi possível salvar o abastecimento.');
+    } finally {setBusy(false)}
+  }
+
+  function openEditFueling(record){
+    if(!isFuelingAdmin)return;
+    setEditingFueling(record);
+    setEditFuelingForm({
+      vehicle_id:record.vehicle_id,
+      odometer:String(record.odometer??''),
+      liters:String(record.liters??''),
+      unit_price:fuelingUnitPrice(record)==null?'':String(fuelingUnitPrice(record)),
+      total_amount:String(record.total_amount??''),
+      fueling_at:localDateTimeInput(fuelingTime(record)),
+      fuel_type:record.fuel_type||'Diesel S500',
+      station:record.station||'',
+      notes:record.notes||'',
+      full_tank:!!record.full_tank,
+      tank_fill_status:tankStatus(record),
+      correction_reason:''
+    });
+    setReplacementReceipt(null);setReplacementOdometer(null);
+  }
+  function changeEditQuantity(quantity){
+    setEditFuelingForm(previous=>{
+      const total=totalFromQuantityAndPrice(quantity,previous.unit_price);
+      return {...previous,liters:quantity,total_amount:total===null?previous.total_amount:total};
+    });
+  }
+  function changeEditPrice(price){
+    setEditFuelingForm(previous=>{
+      const total=totalFromQuantityAndPrice(previous.liters,price);
+      return {...previous,unit_price:price,total_amount:total===null?previous.total_amount:total};
+    });
+  }
+  async function saveEditedFueling(e){
+    e.preventDefault();
+    if(!isFuelingAdmin||!session||!editingFueling||!editFuelingForm){notify('Sem permissão para editar abastecimentos.');return;}
+    const f=editFuelingForm;
+    const validDate=new Date(f.fueling_at);
+    if(!f.vehicle_id||!Number.isFinite(Number(f.odometer))||Number(f.odometer)<0||
+       !Number.isFinite(Number(f.liters))||Number(f.liters)<=0||
+       !Number.isFinite(Number(f.unit_price))||Number(f.unit_price)<=0||
+       !Number.isFinite(Number(f.total_amount))||Number(f.total_amount)<0||
+       !Number.isFinite(validDate.getTime())||f.correction_reason.trim().length<5){
+      notify('Confira todos os valores e informe o motivo da correção (mínimo 5 caracteres).');return;
+    }
+    for(const [label,file] of [['Comprovante',replacementReceipt],['Foto do hodômetro',replacementOdometer]]){
+      if(!file)continue;
+      if(!file.type.startsWith('image/')||file.size>5*1024*1024){notify(`${label}: envie imagem de até 5 MB.`);return;}
+    }
+    setBusy(true);
+    const newPaths=[];
+    try{
+      const changes={
+        vehicle_id:f.vehicle_id,odometer:Number(f.odometer),liters:Number(f.liters),
+        unit_price:Number(f.unit_price),total_amount:Number(f.total_amount),
+        fueling_at:validDate.toISOString(),fuel_type:f.fuel_type,
+        station:f.station.trim(),notes:f.notes.trim(),full_tank:['full','assumed_full'].includes(f.tank_fill_status),tank_fill_status:f.tank_fill_status,
+        correction_reason:f.correction_reason.trim()
+      };
+      const uploadReplacement=async(file,kind)=>{
+        const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+        const path=`${session.user.id}/${Date.now()}-${crypto.randomUUID()}-correcao-${kind}-${safeName}`;
+        const {error}=await supabase.storage.from('abastecimentos').upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});
+        if(error)throw new Error('Não foi possível enviar a nova foto: '+error.message);
+        newPaths.push(path);return path;
+      };
+      if(replacementReceipt)changes.receipt_photo_path=await uploadReplacement(replacementReceipt,'comprovante');
+      if(replacementOdometer)changes.odometer_photo_path=await uploadReplacement(replacementOdometer,'hodometro');
+      const {data,error}=await supabase.from('fuelings')
+        .update(changes).eq('id',editingFueling.id).is('deleted_at',null)
+        .select('*, vehicles(plate, model)').maybeSingle();
+      if(error)throw error;
+      if(!data)throw new Error('O registro não foi atualizado. Confira suas permissões administrativas.');
+      setFuelings(old=>old.map(item=>item.id===data.id?data:item)
+        .sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))));
+      setEditingFueling(null);setEditFuelingForm(null);
+      notify('Abastecimento corrigido. A alteração foi registrada na auditoria.');
+    }catch(error){
+      if(newPaths.length){const {error:cleanupError}=await supabase.storage.from('abastecimentos').remove(newPaths);if(cleanupError)console.warn('Limpeza de novas fotos falhou:',cleanupError.message)}
+      notify('Falha na correção: '+(error.message||'erro desconhecido'));
+    }finally{setBusy(false)}
+  }
+  async function confirmDeleteFueling(e){
+    e.preventDefault();
+    if(!isFuelingAdmin||!session||!deletingFueling){notify('Sem permissão para excluir abastecimentos.');return;}
+    if(deletingReason.trim().length<5){notify('Explique o motivo da exclusão (mínimo 5 caracteres).');return;}
+    setBusy(true);
+    try{
+      // Exclusão lógica: conserva registro e fotos para auditoria; não afeta outros abastecimentos.
+      const {data,error}=await supabase.from('fuelings')
+        .update({deleted_at:new Date().toISOString(),deleted_reason:deletingReason.trim()})
+        .eq('id',deletingFueling.id).is('deleted_at',null).select('id').maybeSingle();
+      if(error)throw error;
+      if(!data)throw new Error('O registro não foi excluído. Confira suas permissões administrativas.');
+      setFuelings(old=>old.filter(item=>item.id!==deletingFueling.id));
+      setDeletingFueling(null);setDeletingReason('');
+      notify('Abastecimento retirado do histórico. Registro e fotos preservados para auditoria.');
+    }catch(error){notify('Falha na exclusão: '+(error.message||'erro desconhecido'));}
+    finally{setBusy(false)}
+  }
+  async function deleteVehicle(v){if(!window.confirm(`Excluir o veículo ${v.plate}? Esta ação não pode ser desfeita.`))return;if(supabase&&session){const {error}=await supabase.from('vehicles').delete().eq('id',v.id);if(error){notify('Não foi possível excluir: '+error.message);return}}setVehicles(old=>old.filter(x=>x.id!==v.id));notify('Veículo removido.');}
+ async function login(e){
+   e.preventDefault();setAuthNotice('');setAuthBusy(true);
+   try{
+     const fd=new FormData(e.currentTarget);
+     const {error}=await supabase.auth.signInWithPassword({email:String(fd.get('email')||'').trim(),password:String(fd.get('password')||'')});
+     if(error)setAuthNotice('Falha no login: '+error.message);
+   }catch(error){setAuthNotice('Não foi possível conectar ao Supabase: '+(error.message||'erro desconhecido'));}
+   finally{setAuthBusy(false)}
+ }
+ async function requestPasswordReset(e){
+   e.preventDefault();setAuthNotice('');setAuthBusy(true);
+   try{
+     const fd=new FormData(e.currentTarget);
+     const email=String(fd.get('email')||'').trim();
+     const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+'/'});
+     if(error)throw error;
+     setAuthNotice('Se o e-mail estiver cadastrado, você receberá um link para redefinir sua senha. Abra o link neste mesmo computador, com a Fênix ligada.');
+   }catch(error){setAuthNotice('Erro ao solicitar recuperação: '+(error.message||'erro desconhecido'));}
+   finally{setAuthBusy(false)}
+ }
+ async function updatePassword(e){
+   e.preventDefault();setAuthNotice('');
+   const fd=new FormData(e.currentTarget);
+   const password=String(fd.get('newPassword')||'');
+   const confirm=String(fd.get('confirmPassword')||'');
+   if(password.length<8){setAuthNotice('Use uma senha com pelo menos 8 caracteres.');return}
+   if(password!==confirm){setAuthNotice('As duas senhas não são iguais.');return}
+   setAuthBusy(true);
+   try{
+     const {error}=await supabase.auth.updateUser({password});
+     if(error)throw error;
+     const {error:signoutError}=await supabase.auth.signOut();
+     setRecoveringPassword(false);
+     setShowForgotPassword(false);
+     setSession(null);
+     setAuthNotice(signoutError?'Senha atualizada! Faça login novamente.':'Senha redefinida com sucesso! Entre com sua nova senha.');
+   }catch(error){setAuthNotice('Falha ao alterar a senha: '+(error.message||'Verifique se o link ainda é válido.'));}
+   finally{setAuthBusy(false)}
+ }
+ async function logout(){await supabase?.auth.signOut();setSession(null);setProfile(null)}
+ const filtered=useMemo(()=>vehicles.filter(v=>(v.plate+' '+v.model+' '+(v.kind||'')).toLowerCase().includes(search.toLowerCase())&&(statusFilter==='Todos'||v.status===statusFilter)),[vehicles,search,statusFilter]);
+ const active=vehicles.filter(v=>v.status==='Em operação').length; const needs=vehicles.filter(v=>v.status==='Manutenção próxima'||v.status==='Em manutenção').length;
+
+ const monthKey = (d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+ const monthNow = monthKey(new Date());
+ const fuelingsThisMonth = fuelings.filter(f=>monthKey(new Date(fuelingTime(f)))===monthNow);
+ const costThisMonth = fuelingsThisMonth.reduce((sum,f)=>sum+Number(f.total_amount||0),0);
+ const monthlySummary = Array.from({length:6},(_,i)=>{
+   const date=new Date(new Date().getFullYear(),new Date().getMonth()-5+i,1);
+   const key=monthKey(date);
+   return {key, label:date.toLocaleDateString('pt-BR',{month:'short'}).replace('.',''),
+     cost:fuelings.filter(f=>monthKey(new Date(fuelingTime(f)))===key).reduce((a,f)=>a+Number(f.total_amount||0),0)};
+ });
+ const dashboardMonthlyConsumption=useMemo(()=>{
+   const types=['Diesel S500','Diesel S10','Gasolina','Etanol'];
+   const byMonth={};
+   const keys=[...new Set(fuelings.map(f=>`${f.vehicle_id}|${f.fuel_type}`))];
+   for(const key of keys){
+     const [vehicleId,fuelType]=key.split('|');
+     if(!types.includes(fuelType))continue;
+     const records=fuelings.filter(f=>f.vehicle_id===vehicleId&&f.fuel_type===fuelType)
+       .slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer));
+     const confirmedFull=records.filter(f=>tankStatus(f)==='full'&&Number.isFinite(Number(f.odometer)));
+     const full=confirmedFull.length>=2?confirmedFull:records.filter(f=>Number.isFinite(Number(f.odometer)));
+     for(let i=1;i<full.length;i++){
+       const previous=Number(full[i-1].odometer),current=Number(full[i].odometer);
+       const distance=current-previous;
+       if(distance<=0)continue;
+       const quantity=records.filter(f=>Number(f.odometer)>previous&&Number(f.odometer)<=current)
+         .reduce((sum,f)=>sum+Number(f.liters||0),0);
+       if(quantity<=0)continue;
+       // Um intervalo sinalizado é excluído somente da média do gráfico, nunca do financeiro.
+       if(excludeFromAdjustedFuelAverage(vehicles.find(v=>v.id===vehicleId)?.plate||records[0]?.vehicles?.plate,full[i],distance,quantity))continue;
+       const month=monthKey(new Date(fuelingTime(full[i])));
+       if(!byMonth[month])byMonth[month]={distance:0,quantity:0};
+       byMonth[month].distance+=distance;
+       byMonth[month].quantity+=quantity;
+     }
+   }
+   return monthlySummary.map(m=>({key:m.key,label:m.label,average:byMonth[m.key]?.quantity>0 ? byMonth[m.key].distance/byMonth[m.key].quantity : null}));
+ },[fuelings,vehicles]);
+ const validMonthlyConsumption=dashboardMonthlyConsumption.map((m,i)=>({...m,index:i})).filter(m=>m.average!==null);
+ const chartTop=Math.max(1,...validMonthlyConsumption.map(m=>m.average));
+ const consumptionPoints=validMonthlyConsumption.map(m=>`${28+m.index*108},${182-148*(m.average/chartTop)}`).join(' ');
+ const latestMonthlyAverage=validMonthlyConsumption.length?validMonthlyConsumption[validMonthlyConsumption.length-1].average:null;
+ const mostRecentConsumptionMonth=validMonthlyConsumption.length?validMonthlyConsumption[validMonthlyConsumption.length-1].label:null;
+ const monthlyMax=Math.max(1,...monthlySummary.map(m=>m.cost));
+ const dashboardPoints=monthlySummary.map((m,i)=>`${28+i*108},${182-148*(m.cost/monthlyMax)}`).join(' ');
+ const palette=['#ff6600','#ffa344','#f1b56b','#657181','#95a0ab','#bdc4cb'];
+ const fuelBreakdown = [...new Set(fuelingsThisMonth.map(f=>f.fuel_type))].map((name,i)=>({
+   name,count:fuelingsThisMonth.filter(f=>f.fuel_type===name).length,color:palette[i%palette.length]
+ })).sort((a,b)=>b.count-a.count);
+ const totalFuelEntries=fuelingsThisMonth.length;
+ let colorProgress=0;
+ const fuelGradient=totalFuelEntries?`conic-gradient(${fuelBreakdown.map(entry=>{
+   const start=colorProgress; colorProgress+=entry.count/totalFuelEntries*100;
+   return `${entry.color} ${start}% ${colorProgress}%`;
+ }).join(',')})`:'conic-gradient(#8c939e 0% 100%)';
+ const recentEfficiency=useMemo(()=>{
+   const values=new Map();
+   for(const f of fuelings){
+     if(!['Diesel S10','Diesel S500','Gasolina','Etanol','GNV'].includes(f.fuel_type))continue;
+     const matching=fuelings.filter(x=>x.vehicle_id===f.vehicle_id&&x.fuel_type===f.fuel_type)
+       .slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer));
+     const confirmed=matching.filter(x=>tankStatus(x)==='full'&&Number.isFinite(Number(x.odometer)));
+     const anchors=confirmed.length>=2 ? confirmed : matching.filter(x=>Number.isFinite(Number(x.odometer)));
+     for(let i=1;i<anchors.length;i++){
+       const prev=Number(anchors[i-1].odometer),curr=Number(anchors[i].odometer);
+       if(curr<=prev)continue;
+       const liters=matching.filter(x=>Number(x.odometer)>prev&&Number(x.odometer)<=curr)
+         .reduce((sum,x)=>sum+Number(x.liters||0),0);
+       if(liters>0&&!excludeFromAdjustedFuelAverage(vehicles.find(v=>v.id===f.vehicle_id)?.plate||f.vehicles?.plate,anchors[i],curr-prev,liters))values.set(anchors[i].id,{average:(curr-prev)/liters,unit:anchors[i].fuel_type==='GNV'?'km/m³':'km/L'});
+     }
+   }
+   return values;
+ },[fuelings,vehicles]);
+ const money=(n)=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const themeToggle=<button type="button" className="fenix-theme-toggle" onClick={()=>setTheme(current=>current==='light'?'dark':'light')} title={theme==='light'?'Ativar tema escuro':'Ativar tema claro'} aria-label={theme==='light'?'Ativar tema escuro':'Ativar tema claro'}>
+   {theme==='light'?<Moon size={18}/>:<Sun size={18}/>} <span>{theme==='light'?'Modo escuro':'Modo claro'}</span>
+ </button>;
+ if(!authReady)return <div className="loading">Carregando Fênix Gestão…</div>;
+ if(onlineMode&&recoveringPassword)return <main className="auth-screen fenix-auth-screen"><BrandHero/><section className="auth-card fenix-auth-card"><div className="fenix-login-theme">{themeToggle}</div>
+   <div className="fenix-login-brand"><span className="fenix-logo-pair fenix-login-logo"><img className="fenix-logo-light" src="/fenix-logo-claro.png" alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src="/fenix-logo-escuro.png" alt="Fênix Auto Socorro"/></span></div><p className="eyebrow">SISTEMA DE GESTÃO DE FROTA</p>
+   <h1>Redefinir senha</h1>
+   <p className="muted">Digite uma nova senha para sua conta.</p>
+   <form onSubmit={updatePassword} className="stack">
+     <label>Nova senha<input name="newPassword" type="password" autoComplete="new-password" minLength={8} required placeholder="Mínimo de 8 caracteres"/></label>
+     <label>Confirmar nova senha<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required placeholder="Repita a nova senha"/></label>
+     <button className="primary" disabled={authBusy}>{authBusy?'Atualizando…':'Salvar nova senha'}</button>
+   </form>
+   {authNotice&&<p role="alert" style={{color:'#b91c1c',fontSize:14,marginTop:12}}>{authNotice}</p>}
+ </section></main>;
+ if(onlineMode&&!session)return <main className="auth-screen fenix-auth-screen"><BrandHero/><section className="auth-card fenix-auth-card"><div className="fenix-login-theme">{themeToggle}</div>
+   <div className="fenix-login-brand"><span className="fenix-logo-pair fenix-login-logo"><img className="fenix-logo-light" src="/fenix-logo-claro.png" alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src="/fenix-logo-escuro.png" alt="Fênix Auto Socorro"/></span></div><p className="eyebrow">SISTEMA DE GESTÃO DE FROTA</p><h1>Sistema de Gestão de Frota</h1>
+   {showForgotPassword ? <>
+     <p className="muted">Recuperação de senha: informe seu e-mail cadastrado.</p>
+     <form onSubmit={requestPasswordReset} className="stack">
+       <label>E-mail<input name="email" type="email" required autoComplete="email" placeholder="voce@empresa.com"/></label>
+       <button className="primary" disabled={authBusy}>{authBusy?'Enviando…':'Enviar link de recuperação'}</button>
+       <button className="secondary" type="button" onClick={()=>{setShowForgotPassword(false);setAuthNotice('')}}>Voltar ao login</button>
+     </form>
+   </> : <>
+     <p className="muted">Entre com seu usuário para acessar o sistema online.</p>
+     <form onSubmit={login} className="stack">
+       <label>E-mail<input name="email" type="email" autoComplete="email" required placeholder="voce@empresa.com"/></label>
+       <label>Senha<input name="password" type="password" autoComplete="current-password" required placeholder="Sua senha"/></label>
+       <button className="primary" disabled={authBusy}>{authBusy?'Entrando…':'Entrar'}</button>
+       <button className="secondary" type="button" onClick={()=>{setShowForgotPassword(true);setAuthNotice('')}}>Esqueci minha senha</button>
+     </form>
+   </>}
+   {authNotice&&<p role="alert" style={{color:'#b91c1c',fontSize:14,marginTop:12}}>{authNotice}</p>}
+   <p className="tiny">A autenticação depende do projeto Supabase e dos usuários cadastrados pelo administrador.</p>
+ </section></main>;
+ return <div className="app-shell fenix-premium-shell">
+  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src="/fenix-logo-claro.png" alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src="/fenix-logo-escuro.png" alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&needs>0&&<em>{needs}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
+ <main className="main"><header className="topbar fenix-topbar">
+  <button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Abrir menu"><Menu/></button>
+  <div className="fenix-topbar-title"><span className="fenix-topbar-overline">FÊNIX AUTO SOCORRO</span><b>{page==='Painel'?'Painel de Controle':page}</b></div>
+  <div className="top-actions">
+    {themeToggle}
+    <span className={`fenix-live-status ${onlineMode?'online':'local'}`} title={onlineMode?'Supabase configurado':'Modo local'}><Cloud size={16}/><span>{onlineMode?'Online':'Local'}</span></span>
+    <div className="fenix-user-chip"><span className="avatar">{profile?.full_name?.[0]||session?.user?.email?.[0]?.toUpperCase()||'F'}</span><span className="fenix-user-text"><b>{profile?.full_name||session?.user?.email?.split('@')[0]||'Usuário'}</b><small>Minha conta</small></span></div>
+  </div>
+ </header>
+ {page==='Painel'&&<section className="content fenix-dashboard">
+  <div className="fenix-dashboard-intro">
+    <div><p className="fenix-overline">GESTÃO DA FROTA</p><h1>Painel de Controle</h1><p>Acompanhe os veículos, abastecimentos e despesas da Fênix.</p></div>
+    <button className="primary fenix-add-button" onClick={openNew}><Plus size={18}/> Cadastrar veículo</button>
+  </div>
+  <div className="fenix-kpi-grid">
+    <article className="fenix-kpi fenix-kpi-charcoal"><div className="fenix-kpi-head"><Truck size={28}/><span>Veículos</span></div><strong>{vehicles.length}</strong><small>Cadastrados</small></article>
+    <article className="fenix-kpi fenix-kpi-orange"><div className="fenix-kpi-head"><Fuel size={28}/><span>Abastecimentos</span></div><strong>{fuelingsThisMonth.length}</strong><small>Este mês</small></article>
+    <article className="fenix-kpi fenix-kpi-charcoal"><div className="fenix-kpi-head"><Wrench size={28}/><span>Veículos em atenção</span></div><strong>{needs}</strong><small>Manutenção próxima / em andamento</small></article>
+    <article className="fenix-kpi fenix-kpi-orange"><div className="fenix-kpi-head"><FileText size={28}/><span>Custo mensal</span></div><strong className="fenix-kpi-money">{money(costThisMonth)}</strong><small>Abastecimentos deste mês</small></article>
+  </div>
+  <div className="fenix-analytics-grid">
+    <article className="fenix-dash-panel fenix-line-panel">
+      <div className="fenix-panel-title"><div><h2>Consumo da Frota</h2><p>Consumo histórico estimado · apenas no SQZ0G45 os intervalos acima de 15 km/L não entram na média ajustada</p></div>
+        <span className="fenix-panel-pill"><small>Média disponível</small><b>{latestMonthlyAverage===null?'—':`${latestMonthlyAverage.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L`}</b></span>
+      </div>
+      {validMonthlyConsumption.length ? <div className="fenix-chart-container">
+        <div className="fenix-y-axis"><span>{chartTop.toLocaleString('pt-BR',{maximumFractionDigits:1})}</span><span>{(chartTop/2).toLocaleString('pt-BR',{maximumFractionDigits:1})}</span><span>0</span></div>
+        <svg className="fenix-chart-svg" viewBox="0 0 600 210" preserveAspectRatio="none" role="img" aria-label="Estimativa mensal de consumo em quilômetros por litro, com tanque cheio não confirmado nos lançamentos históricos">
+          <defs><linearGradient id="fenix-area-gradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#ff6b00" stopOpacity="0.25"/><stop offset="100%" stopColor="#ff6b00" stopOpacity="0.015"/></linearGradient></defs>
+          <line x1="24" x2="572" y1="34" y2="34" className="fenix-grid-line"/>
+          <line x1="24" x2="572" y1="108" y2="108" className="fenix-grid-line"/>
+          <line x1="24" x2="572" y1="182" y2="182" className="fenix-grid-line"/>
+          {validMonthlyConsumption.length>1&&<polygon points={`${consumptionPoints} ${28+validMonthlyConsumption[validMonthlyConsumption.length-1].index*108},182 ${28+validMonthlyConsumption[0].index*108},182`} className="fenix-chart-area"/>}
+          {validMonthlyConsumption.length>1&&<polyline points={consumptionPoints} className="fenix-chart-line"/>}
+          {validMonthlyConsumption.map(m=><circle key={m.key} cx={28+m.index*108} cy={182-148*(m.average/chartTop)} r="5" className="fenix-chart-point"><title>{m.label}: {m.average.toLocaleString('pt-BR',{maximumFractionDigits:2})} km/L</title></circle>)}
+        </svg>
+        <div className="fenix-x-axis">{dashboardMonthlyConsumption.map(m=><span key={m.key}>{m.label}</span>)}</div>
+        <p className="fenix-chart-caption">{mostRecentConsumptionMonth?`Última média disponível: ${mostRecentConsumptionMonth}`:'Sem médias disponíveis'}</p>
+      </div>:<p className="fenix-chart-empty">Ainda não há ciclos completos de abastecimento para calcular médias.</p>}
+    </article>
+    <article className="fenix-dash-panel fenix-donut-panel">
+      <div className="fenix-panel-title"><div><h2>Combustíveis (este mês)</h2><p>Distribuição dos abastecimentos registrados</p></div></div>
+      {totalFuelEntries ? <div className="fenix-donut-grid">
+         <div className="fenix-donut" style={{background:fuelGradient}}><div className="fenix-donut-hole"><b>{totalFuelEntries}</b><small>registros</small></div></div>
+         <div className="fenix-donut-legend">{fuelBreakdown.map(f=><div key={f.name}><span className="fenix-legend-dot" style={{background:f.color}}/><span>{f.name}</span><b>{Math.round(f.count/totalFuelEntries*100)}%</b></div>)}</div>
+       </div>:<p className="fenix-chart-empty">Sem abastecimentos neste mês.</p>}
+    </article>
+  </div>
+  <article className="fenix-dash-panel fenix-recent-panel">
+    <div className="fenix-panel-title"><div><h2>Últimos abastecimentos</h2><p>Histórico recente da operação</p></div><button type="button" className="fenix-see-all" onClick={()=>setPage('Abastecimentos')}>Ver todos</button></div>
+    {fuelings.length===0?<p className="fenix-chart-empty">Nenhum abastecimento registrado ainda.</p>:
+      <div className="table-wrap"><table><thead><tr><th>DATA</th><th>VEÍCULO</th><th>COMBUSTÍVEL</th><th>QUANTIDADE</th><th>VALOR</th><th>MÉDIA</th></tr></thead>
+      <tbody>{fuelings.slice(0,5).map(f=><tr key={f.id}>
+        <td>{new Date(fuelingTime(f)).toLocaleDateString('pt-BR')}</td>
+        <td>{f.vehicles?.plate||vehicles.find(v=>v.id===f.vehicle_id)?.plate||'—'}</td>
+        <td>{f.fuel_type}</td>
+        <td>{Number(f.liters||0).toLocaleString('pt-BR',{maximumFractionDigits:3})} {f.fuel_type==='GNV'?'m³':'L'}</td>
+        <td>{money(f.total_amount)}</td>
+        <td>{recentEfficiency.has(f.id)?<span className="fenix-consumption-pill">{recentEfficiency.get(f.id).average.toLocaleString('pt-BR',{maximumFractionDigits:2})} {recentEfficiency.get(f.id).unit}</span>:<span className="fenix-no-average">—</span>}</td>
+      </tr>)}</tbody></table></div>}
+  </article>
+ </section>}
+ {page==='Veículos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CADASTRO DA FROTA</p><h1>Veículos</h1><p className="muted">Cadastre, consulte e atualize os veículos da Fênix.</p></div><button className="primary" onClick={openNew}><Plus size={17}/> Novo veículo</button></div><div className="panel"><div className="filters"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por placa, modelo ou tipo…"/></div><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>Todos</option><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select><span className="result-count">{filtered.length} veículo(s)</span></div><VehicleTable vehicles={filtered} onEdit={openEdit} onDelete={deleteVehicle}/>{filtered.length===0&&<div className="empty">Nenhum veículo corresponde à busca.</div>}</div></section>}
+ {page==='Equipe'&&<Coming title="Equipe e permissões" desc="A área de equipe está preparada para os perfis de administrador, motorista e mecânico." items={['Administrador: acesso completo à operação','Motorista: registrar abastecimentos e consultar seus veículos','Mecânico: atualizar ordens e serviços de manutenção']} online={onlineMode}/>}
+ {page==='Abastecimentos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CONTROLE DE COMBUSTÍVEL</p><h1>Abastecimentos</h1><p className="muted">Registre abastecimentos e consulte o histórico salvo no Supabase.</p></div></div>
+    {!onlineMode||!session ? <div className="notice"><div className="notice-icon"><AlertTriangle size={19}/></div><div><b>É necessário estar conectado ao banco online</b><p>Entre na conta e confirme a conexão com o Supabase para registrar abastecimentos compartilhados.</p></div></div> : <>
+    {vehicles.length===0?<div className="panel"><p>Cadastre primeiro um veículo para registrar abastecimentos.</p></div>:<div className="panel"><div className="panel-heading"><div><h2>Novo abastecimento</h2><p>Preencha os dados conforme o comprovante.</p></div></div>
+    <form className="vehicle-form" onSubmit={saveFueling}>
+      <label>Veículo *<select required value={fuelingForm.vehicle_id} onChange={e=>setFuelingForm({...fuelingForm,vehicle_id:e.target.value})}><option value="">Selecione um veículo</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
+      <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={fuelingForm.odometer} onChange={e=>setFuelingForm({...fuelingForm,odometer:e.target.value})} placeholder="Ex.: 85420"/></label>
+      <label>Combustível *<select required value={fuelingForm.fuel_type} onChange={e=>setFuelingForm({...fuelingForm,fuel_type:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label>
+      <label>{fuelingForm.fuel_type==='GNV' ? 'Quantidade (m³) *' : 'Quantidade (litros) *'}<input type="number" min="0.001" step="0.001" required value={fuelingForm.liters} onChange={e=>changeFuelQuantity(e.target.value)} placeholder={fuelingForm.fuel_type==='GNV'?'Ex.: 15,5 m³':'Ex.: 80,5 litros'}/></label>
+      <label>{fuelingForm.fuel_type==='GNV'?'Preço por m³ (R$) *':'Preço por litro (R$) *'}<input type="number" min="0.0001" step="0.0001" required value={fuelingForm.unit_price} onChange={e=>changeUnitPrice(e.target.value)} placeholder="Ex.: 5,8990"/></label>
+      <label>Valor total (R$) *<input type="number" min="0" step="0.01" required value={fuelingForm.total_amount} onChange={e=>setFuelingForm({...fuelingForm,total_amount:e.target.value})} placeholder="Calculado automaticamente"/><small>Calculado pela quantidade × preço unitário. Você pode corrigir o total conforme o comprovante.</small></label>
+      <label>Data e hora do abastecimento *<input type="datetime-local" required value={fuelingForm.fueling_at} onChange={e=>setFuelingForm({...fuelingForm,fueling_at:e.target.value})}/><small>Preenchida ao abrir o cadastro; pode ser ajustada se necessário.</small></label>
+      <label>Posto de combustível<input value={fuelingForm.station} onChange={e=>setFuelingForm({...fuelingForm,station:e.target.value})} placeholder="Nome do posto"/></label>
+      <label>Comprovante do abastecimento *<input ref={receiptPhotoInput} type="file" accept="image/*" capture="environment" required onChange={e=>setReceiptPhoto(e.target.files?.[0]||null)}/><small>Foto obrigatória · câmera ou galeria · máximo 5 MB</small>{receiptPhoto&&<small>Selecionado: {receiptPhoto.name}</small>}</label>
+      <label>Foto do hodômetro *<input ref={odometerPhotoInput} type="file" accept="image/*" capture="environment" required onChange={e=>setOdometerPhoto(e.target.files?.[0]||null)}/><small>Foto obrigatória · câmera ou galeria · máximo 5 MB</small>{odometerPhoto&&<small>Selecionado: {odometerPhoto.name}</small>}</label>
+      <label className="full">Observações<textarea rows="2" value={fuelingForm.notes} onChange={e=>setFuelingForm({...fuelingForm,notes:e.target.value})} placeholder="Opcional"/></label>
+      <label className="full">Estado do tanque <select value={fuelingForm.tank_fill_status} onChange={e=>setFuelingForm({...fuelingForm,tank_fill_status:e.target.value,full_tank:e.target.value==='full'})}><option value="unknown">Não informado</option><option value="full">Cheio (confirmado)</option><option value="partial">Parcial (confirmado)</option></select><small>Selecione completo somente quando houver confirmação. O sistema antigo não registrava esta informação.</small></label>
+      <div className="form-actions"><button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar abastecimento'}</button></div>
+    </form></div>}
+    <div className="panel"><div className="panel-heading"><div><h2>Histórico de abastecimentos</h2><p>{filteredFuelings.length} registro(s) encontrados</p></div><button className="secondary" onClick={loadFuelings}>Atualizar</button></div>
+    <div className="filters" style={{flexWrap:'wrap',alignItems:'end'}}>
+      <label>Veículo<select value={historyVehicleFilter} onChange={e=>setHistoryVehicleFilter(e.target.value)}><option value="Todos">Todos os veículos</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
+      <label>Data inicial<input type="date" value={historyStartDate} onChange={e=>setHistoryStartDate(e.target.value)}/></label>
+      <label>Data final<input type="date" value={historyEndDate} onChange={e=>setHistoryEndDate(e.target.value)}/></label>
+      <button className="secondary" onClick={()=>{setHistoryVehicleFilter('Todos');setHistoryStartDate('');setHistoryEndDate('')}}>Limpar filtros</button>
+    </div>
+    <div className="stats-grid" style={{marginBottom:16}}><div className="stat-card"><div className="stat-top"><span>Total gasto no período</span><Fuel size={19}/></div><strong>{filteredFuelingTotal.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong><small>Somatório dos registros filtrados</small></div><div className="stat-card"><div className="stat-top"><span>Quantidade de abastecimentos</span><FileText size={19}/></div><strong>{filteredFuelings.length}</strong><small>Registros conforme os filtros</small></div></div>
+    <div className="panel-heading" style={{marginTop:20}}><div><h2>Médias de consumo</h2><p>Apenas no SQZ0G45, intervalos superiores a 15 km/L ficam fora da média ajustada; SRJ0J93 e KZS2C28 mantêm suas médias. Nenhum registro é excluído do histórico financeiro. Tanque cheio no sistema antigo é presumido, não comprovado.</p></div></div>
+    {consumptionSummary.length===0?<div className="empty">Ainda não há abastecimentos suficientes para apresentar médias.</div>:<div className="table-wrap"><table><thead><tr><th>VEÍCULO</th><th>TIPO</th><th>MÉDIA</th><th>TIPO DE CÁLCULO</th><th>INTERVALOS</th></tr></thead><tbody>{consumptionSummary.map((item,index)=><tr key={`${item.vehicleId}-${item.fuelType}-${index}`}><td><b>{item.plate}</b><small>{item.model}</small></td><td>{item.fuelType}</td><td>{item.average===null?'Dados insuficientes':item.kind==='arla'?`${item.average.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} L/100 km`:`${item.average.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} ${item.kind==='gnv'?'km/m³':'km/L'}`}{item.excludedIntervals>0&&item.rawAverage!==null&&<small>Sem {item.excludedIntervals} intervalo(s) suspeito(s). Bruta: {item.rawAverage.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L</small>}</td><td>{item.excludedIntervals>0?'Média ajustada (SQZ0G45: somente até 15 km/L)':item.estimated?'Estimativa histórica (tanque presumido)':'Medição por tanques confirmados'}</td><td>{item.excludedIntervals>0?`${item.intervals-item.excludedIntervals} de ${item.intervals}`:item.intervals}</td></tr>)}</tbody></table></div>}
+    {filteredFuelings.length===0?<div className="empty">Nenhum abastecimento encontrado para os filtros selecionados.</div>:<div className="table-wrap"><table><thead><tr><th>DATA/HORA</th><th>VEÍCULO</th><th>KM</th><th>COMBUSTÍVEL</th><th>QUANTIDADE</th><th>PREÇO UNIT.</th><th>VALOR</th><th>POSTO</th><th>ESTADO DO TANQUE</th><th>FOTOS</th>{isFuelingAdmin&&<th>AÇÕES</th>}</tr></thead><tbody>{filteredFuelings.map(f=><tr key={f.id}><td>{new Date(fuelingTime(f)).toLocaleString('pt-BR')}</td><td><b>{f.vehicles?.plate||vehicles.find(v=>v.id===f.vehicle_id)?.plate||'—'}</b><small>{f.vehicles?.model||''}</small></td><td>{Number(f.odometer).toLocaleString('pt-BR')} km</td><td>{f.fuel_type}</td><td>{Number(f.liters).toLocaleString('pt-BR',{maximumFractionDigits:3})} {f.fuel_type==='GNV'?'m³':'L'}</td><td title={f.unit_price==null?'Preço estimado a partir do total e da quantidade':'Preço informado no cadastro'}>{fuelingUnitPrice(f)==null?'—':fuelingUnitPrice(f).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:4})}/{f.fuel_type==='GNV'?'m³':'L'}</td><td>{Number(f.total_amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>{f.station||'—'}</td><td>{tankStatusLabel(f)}</td><td><div className="row-actions"><button type="button" className="secondary" disabled={photoLoading||!f.receipt_photo_path} onClick={()=>openFuelingPhoto(f.receipt_photo_path,'Comprovante do abastecimento')}>Comprovante</button><button type="button" className="secondary" disabled={photoLoading||!f.odometer_photo_path} onClick={()=>openFuelingPhoto(f.odometer_photo_path,'Foto do hodômetro')}>Hodômetro</button></div></td>{isFuelingAdmin&&<td><div className="row-actions fenix-fueling-actions"><button type="button" className="secondary" onClick={()=>openEditFueling(f)} aria-label={`Editar abastecimento de ${f.vehicles?.plate||'veículo'}`}><Pencil size={14}/> Editar</button><button type="button" className="secondary fenix-danger-action" onClick={()=>{setDeletingFueling(f);setDeletingReason('')}} aria-label={`Excluir abastecimento de ${f.vehicles?.plate||'veículo'}`}><Trash2 size={14}/> Excluir</button></div></td>}</tr>)}</tbody></table></div>}</div>
+    </>}</section>}
+ {page==='Manutenção'&&<Coming title="Manutenção preventiva" desc="A estrutura do módulo será ligada ao histórico de quilometragem dos veículos." items={['Programação por km ou data','Alertas preventivos e manutenção vencida','Histórico de serviços, peças e custos']} online={onlineMode}/>}
+ {page==='Relatórios'&&<Coming title="Relatórios" desc="Relatórios por período e por veículo serão habilitados após a estrutura de dados operacional." items={['Visões diária, mensal e anual','Custos de combustível e manutenção','Exportação para Excel e PDF']} online={onlineMode}/>}
+ {page==='Alertas'&&<Coming title="Central de alertas" desc="Os alertas reais serão configurados após a manutenção preventiva e os agendamentos de servidor." items={['Avisos dentro do sistema','Manutenção próxima ou vencida','WhatsApp ficará para uma fase posterior']} online={onlineMode}/>}
+ <footer className="footer">Fênix Auto Socorro · Gestão de Frota <span>Primeira etapa: cadastro de veículos</span></footer></main>
+ {mobileNav&&<button className="scrim" aria-label="Fechar menu" onClick={()=>setMobileNav(false)}/>}
+ {showForm&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false)}}><section className="modal"><div className="modal-heading"><div><p className="eyebrow">FROTA</p><h2>{editing?'Editar veículo':'Cadastrar veículo'}</h2><p className="muted">Os campos com * são obrigatórios.</p></div><button className="icon-btn" onClick={()=>setShowForm(false)}><X/></button></div><form className="vehicle-form" onSubmit={saveVehicle}><label>Placa *<input autoFocus value={form.plate} onChange={e=>setForm({...form,plate:e.target.value.toUpperCase()})} placeholder="ABC1D23" maxLength={8} required/></label><label>Modelo *<input value={form.model} onChange={e=>setForm({...form,model:e.target.value})} placeholder="Ex.: Iveco Daily" required/></label><label>Tipo de veículo<select value={form.kind} onChange={e=>setForm({...form,kind:e.target.value})}><option>Guincho leve</option><option>Guincho pesado</option><option>Carro</option><option>Moto</option><option>Outros</option></select></label><label>Combustível principal<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label><label>Quilometragem atual (km) *<input type="number" min="0" step="1" value={form.odometer} onChange={e=>setForm({...form,odometer:e.target.value})} placeholder="Ex.: 85420" required/></label><label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select></label><label className="full">Observações<textarea rows="3" value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Informações úteis sobre o veículo (opcional)"/></label><div className="form-actions"><button type="button" className="secondary" onClick={()=>setShowForm(false)}>Cancelar</button><button disabled={busy} className="primary">{busy?'Salvando…':editing?'Salvar alterações':'Cadastrar veículo'}</button></div></form></section></div>}
+ {editingFueling&&editFuelingForm&&isFuelingAdmin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setEditingFueling(null)}}>
+   <section className="modal fenix-admin-fueling-modal" role="dialog" aria-modal="true" aria-label="Editar abastecimento">
+     <div className="modal-heading"><div><p className="eyebrow">SOMENTE ADMINISTRADOR</p><h2>Editar abastecimento</h2><p className="muted">Corrija os dados e registre o motivo. As fotos anteriores são preservadas para auditoria.</p></div><button type="button" className="icon-btn" disabled={busy} onClick={()=>setEditingFueling(null)} aria-label="Fechar edição"><X/></button></div>
+     <form className="vehicle-form" onSubmit={saveEditedFueling}>
+       <label>Veículo *<select required value={editFuelingForm.vehicle_id} onChange={e=>setEditFuelingForm({...editFuelingForm,vehicle_id:e.target.value})}>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
+       <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={editFuelingForm.odometer} onChange={e=>setEditFuelingForm({...editFuelingForm,odometer:e.target.value})}/></label>
+       <label>Combustível *<select required value={editFuelingForm.fuel_type} onChange={e=>setEditFuelingForm({...editFuelingForm,fuel_type:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label>
+       <label>{editFuelingForm.fuel_type==='GNV'?'Quantidade (m³) *':'Quantidade (litros) *'}<input type="number" min="0.001" step="0.001" required value={editFuelingForm.liters} onChange={e=>changeEditQuantity(e.target.value)}/></label>
+       <label>{editFuelingForm.fuel_type==='GNV'?'Preço por m³ (R$) *':'Preço por litro (R$) *'}<input type="number" min="0.0001" step="0.0001" required value={editFuelingForm.unit_price} onChange={e=>changeEditPrice(e.target.value)}/></label>
+       <label>Valor total (R$) *<input type="number" min="0" step="0.01" required value={editFuelingForm.total_amount} onChange={e=>setEditFuelingForm({...editFuelingForm,total_amount:e.target.value})}/></label>
+       <label>Data e hora *<input type="datetime-local" required value={editFuelingForm.fueling_at} onChange={e=>setEditFuelingForm({...editFuelingForm,fueling_at:e.target.value})}/></label>
+       <label>Posto de combustível<input value={editFuelingForm.station} onChange={e=>setEditFuelingForm({...editFuelingForm,station:e.target.value})}/></label>
+       <label>Substituir comprovante (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementReceipt(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small></label>
+       <label>Substituir foto do hodômetro (opcional)<input type="file" accept="image/*" onChange={e=>setReplacementOdometer(e.target.files?.[0]||null)}/><small>Se não selecionar, a foto atual continua. Máximo 5 MB.</small></label>
+       <label className="full">Observações<textarea rows="2" value={editFuelingForm.notes} onChange={e=>setEditFuelingForm({...editFuelingForm,notes:e.target.value})}/></label>
+       <label className="full">Estado do tanque <select value={editFuelingForm.tank_fill_status} onChange={e=>setEditFuelingForm({...editFuelingForm,tank_fill_status:e.target.value,full_tank:['full','assumed_full'].includes(e.target.value)})}><option value="unknown">Não informado</option><option value="full">Cheio (confirmado)</option><option value="partial">Parcial (confirmado)</option><option value="assumed_full">Cheio presumido (histórico)</option><option value="assumed_partial">Parcial presumido (histórico)</option></select><small>O sistema antigo não confirmava tanque cheio ou parcial. Presumido não significa comprovado.</small></label>
+       <label className="full">Motivo da correção *<textarea required minLength={5} rows="2" value={editFuelingForm.correction_reason} onChange={e=>setEditFuelingForm({...editFuelingForm,correction_reason:e.target.value})} placeholder="Ex.: Motorista informou a quilometragem incorreta"/></label>
+       <div className="form-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>setEditingFueling(null)}>Cancelar</button><button type="submit" className="primary" disabled={busy}>{busy?'Salvando…':'Salvar correção'}</button></div>
+     </form>
+   </section>
+ </div>}
+ {deletingFueling&&isFuelingAdmin&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setDeletingFueling(null)}}>
+   <section className="modal fenix-admin-delete-modal" role="dialog" aria-modal="true" aria-label="Excluir abastecimento">
+     <div className="modal-heading"><div><p className="eyebrow">SOMENTE ADMINISTRADOR</p><h2>Excluir abastecimento do histórico?</h2><p className="muted">Veículo: {deletingFueling.vehicles?.plate||vehicles.find(v=>v.id===deletingFueling.vehicle_id)?.plate||'—'} · {new Date(fuelingTime(deletingFueling)).toLocaleString('pt-BR')}</p></div><button type="button" className="icon-btn" disabled={busy} onClick={()=>setDeletingFueling(null)} aria-label="Cancelar exclusão"><X/></button></div>
+     <p>O lançamento não aparecerá mais nos totais e nas médias. <strong>O registro original e as fotos permanecerão armazenados para auditoria.</strong></p>
+     <form className="fenix-delete-form" onSubmit={confirmDeleteFueling}>
+       <label>Motivo da exclusão *<textarea required minLength={5} rows="3" value={deletingReason} onChange={e=>setDeletingReason(e.target.value)} placeholder="Ex.: Abastecimento lançado em duplicidade"/></label>
+       <div className="form-actions"><button type="button" className="secondary" disabled={busy} onClick={()=>setDeletingFueling(null)}>Cancelar</button><button type="submit" className="fenix-confirm-delete" disabled={busy}>{busy?'Excluindo…':'Confirmar exclusão'}</button></div>
+     </form>
+   </section>
+ </div>}
+ {photoPreview&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setPhotoPreview(null)}}><section className="modal" style={{maxWidth:900}}><div className="modal-heading"><div><p className="eyebrow">ABASTECIMENTOS</p><h2>{photoPreview.label}</h2><p className="muted">Link temporário e privado para visualização da imagem.</p></div><button className="icon-btn" onClick={()=>setPhotoPreview(null)} aria-label="Fechar foto"><X/></button></div><img src={photoPreview.url} alt={photoPreview.label} style={{display:'block',maxWidth:'100%',maxHeight:'70vh',objectFit:'contain',margin:'0 auto',borderRadius:12}}/></section></div>}
+ {toast&&<div className="toast"><CheckCircle2 size={18}/>{toast}</div>}</div>
+}
+function BrandHero(){
+ // As fotos são elementos reais da tela (não dependem de background-image).
+ // Isso evita que regras globais do projeto ocultem a imagem no login.
+ return <div className="fenix-auth-hero" role="img" aria-label="Iveco Tector da Fênix Auto Socorro com um carro sobre a prancha">
+   <img className="fenix-truck-scene fenix-truck-day" src="/fenix-tector-vertical-claro.jpg" alt="" loading="eager" decoding="async"/>
+   <img className="fenix-truck-scene fenix-truck-night" src="/fenix-tector-vertical-escuro.jpg" alt="" loading="eager" decoding="async"/>
+   <div className="fenix-hero-copy"><span className="fenix-hero-accent"/><b>Gestão completa do seu serviço de <em>auto socorro</em></b></div>
+ </div>;
+}
+function Stat({icon:Icon,label,value,note}){return <div className="stat-card"><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{value}</strong><small>{note}</small></div>}
+function VehicleTable({vehicles,onEdit,onDelete}){return <div className="table-wrap"><table><thead><tr><th>VEÍCULO</th><th>TIPO</th><th>KM ATUAL</th><th>COMBUSTÍVEL</th><th>STATUS</th><th>AÇÕES</th></tr></thead><tbody>{vehicles.map(v=><tr key={v.id}><td><div className="vehicle-cell"><span className="vehicle-icon"><Truck size={18}/></span><div><b>{v.plate}</b><small>{v.model}</small></div></div></td><td>{v.kind||'—'}</td><td>{Number(v.odometer||0).toLocaleString('pt-BR')} km</td><td>{v.fuel||'—'}</td><td><span className={`pill ${v.status==='Em operação'?'pill-green':v.status==='Inativo'?'pill-gray':'pill-amber'}`}><i/>{v.status||'Em operação'}</span></td><td><div className="row-actions"><button className="icon-btn" title="Editar veículo" onClick={()=>onEdit(v)}><Pencil size={16}/></button><button className="icon-btn danger-hover" title="Excluir veículo" onClick={()=>onDelete(v)}><Trash2 size={16}/></button></div></td></tr>)}</tbody></table></div>}
+function Coming({title,desc,items,online}){return <section className="content"><div className="page-heading"><div><p className="eyebrow">MÓDULO DO SISTEMA</p><h1>{title}</h1><p className="muted">{desc}</p></div><span className="coming-badge">Em desenvolvimento</span></div><div className="panel coming-panel"><div className="coming-illustration"><Wrench size={30}/></div><h2>Próxima etapa do projeto</h2><p>Este módulo está no plano de implementação, mas ainda não grava nem processa registros reais.</p><div className="feature-list">{items.map(x=><div key={x}><CheckCircle2 size={18}/><span>{x}</span></div>)}</div><div className="notice"><div className="notice-icon"><AlertTriangle size={19}/></div><div><b>{online?'Conexão online não significa módulo concluído':'Modo local de demonstração'}</b><p>{online?'Mesmo com banco configurado, este módulo precisa de tabelas, regras de acesso e testes antes de ser usado pela equipe.':'Para uso simultâneo pela equipe, conecte um banco de dados online e publique a aplicação.'}</p></div></div></div></section>}
+
+createRoot(document.getElementById('root')).render(<App/>);

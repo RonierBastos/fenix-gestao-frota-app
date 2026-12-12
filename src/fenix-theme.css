@@ -1,0 +1,652 @@
+/* FÊNIX AUTO SOCORRO — identidade visual.
+   CSS complementar: preserva src/styles.css existente. */
+:root {
+  --fx-orange: #ff6000;
+  --fx-orange-hover: #e85300;
+  --fx-bg: #f3f5f8;
+  --fx-surface: #ffffff;
+  --fx-surface-alt: #f8fafc;
+  --fx-ink: #15181e;
+  --fx-muted: #637080;
+  --fx-border: #e0e5ec;
+  --fx-menu: #ffffff;
+  --fx-shadow: 0 10px 30px rgba(11, 19, 28, 0.055);
+  --fx-input: #ffffff;
+  color-scheme: light;
+}
+html[data-fenix-theme='dark'] {
+  --fx-bg: #0e1116;
+  --fx-surface: #1b2027;
+  --fx-surface-alt: #242a32;
+  --fx-ink: #f5f7fa;
+  --fx-muted: #b5bec9;
+  --fx-border: #343d48;
+  --fx-menu: #14191f;
+  --fx-shadow: 0 10px 34px rgba(0,0,0,.28);
+  --fx-input: #242a32;
+  color-scheme: dark;
+}
+body, #root {
+  background: var(--fx-bg) !important;
+  color: var(--fx-ink);
+}
+.app-shell, .app-shell .main, .content {
+  background: var(--fx-bg) !important;
+  color: var(--fx-ink);
+}
+.app-shell .sidebar {
+  background: var(--fx-menu) !important;
+  border-right: 1px solid var(--fx-border) !important;
+  color: var(--fx-ink);
+}
+.fenix-brand {
+  padding: 18px 16px 12px !important;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.fenix-sidebar-logo {
+  display:block;
+  width: 184px;
+  max-width: calc(100% - 20px);
+  height: 79px;
+  object-fit: contain;
+  border-radius:12px;
+  padding: 5px 7px;
+  background:#fff;
+  box-shadow: 0 2px 12px rgba(0,0,0,.04);
+}
+.app-shell .workspace-label { color: var(--fx-muted) !important; font-size: 11px; letter-spacing: .12em; }
+.app-shell .sidebar nav .nav-item, .app-shell .sidebar .sidebar-bottom .nav-item {
+  color: var(--fx-muted) !important;
+  background: transparent;
+  border-radius: 12px;
+  font-weight: 650;
+}
+.app-shell .sidebar nav .nav-item:hover,
+.app-shell .sidebar .sidebar-bottom .nav-item:hover {
+  color: var(--fx-orange) !important;
+  background: var(--fx-surface-alt) !important;
+}
+.app-shell .sidebar nav .nav-item.selected {
+  background: var(--fx-orange) !important;
+  color: white !important;
+  box-shadow: 0 8px 18px rgba(255,96,0,.22);
+}
+.app-shell .sidebar .sidebar-bottom .security-note,
+.app-shell .sidebar .sidebar-bottom .security-note span,
+.app-shell .sidebar .sidebar-bottom .version {
+  color: var(--fx-muted) !important;
+}
+.app-shell .sidebar .security-note { border-color: var(--fx-border) !important; }
+.app-shell .topbar {
+  background: var(--fx-surface) !important;
+  color: var(--fx-ink) !important;
+  border-bottom: 1px solid var(--fx-border) !important;
+}
+.app-shell .topbar .breadcrumb { color: var(--fx-muted) !important; }
+.fenix-theme-toggle {
+  appearance:none;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:9px;
+  flex-shrink:0;
+  min-height:38px;
+  padding:7px 12px;
+  border:1px solid var(--fx-border);
+  border-radius:11px;
+  color:var(--fx-ink) !important;
+  background:var(--fx-surface-alt) !important;
+  font:inherit;
+  font-size:13px;
+  font-weight:700;
+  cursor:pointer;
+  transition: border-color .18s ease, transform .18s ease;
+}
+.fenix-theme-toggle:hover { border-color:var(--fx-orange); transform:translateY(-1px); }
+.fenix-theme-toggle svg { color:var(--fx-orange); }
+.fenix-theme-toggle:focus-visible,
+.app-shell button:focus-visible,
+.fenix-auth-screen button:focus-visible {
+  outline: 3px solid rgba(255,96,0,.45);
+  outline-offset: 2px;
+}
+.app-shell .topbar .connection,
+.app-shell .topbar .avatar {
+  color:var(--fx-ink) !important;
+}
+.app-shell .topbar .avatar { background:var(--fx-surface-alt) !important; border:1px solid var(--fx-border); }
+.app-shell .panel,
+.app-shell .stat-card,
+.app-shell .notice,
+.app-shell .coming-panel,
+.app-shell .modal,
+.app-shell .mini-panel {
+  color:var(--fx-ink) !important;
+  background:var(--fx-surface) !important;
+  border:1px solid var(--fx-border) !important;
+  box-shadow:var(--fx-shadow);
+  border-radius:16px;
+}
+.app-shell .panel-heading, .app-shell .page-heading,
+.app-shell .stat-card, .app-shell .two-col { color: var(--fx-ink); }
+.app-shell h1, .app-shell h2, .app-shell h3, .app-shell b,
+.app-shell .stat-card strong, .app-shell .panel-heading h2 { color:var(--fx-ink); }
+.app-shell .muted, .app-shell .tiny, .app-shell .empty,
+.app-shell small, .app-shell .panel-heading p, .app-shell .page-heading p,
+.app-shell .result-count, .app-shell .stat-card .stat-top span,
+.app-shell .footer, .app-shell .notice p {
+  color:var(--fx-muted) !important;
+}
+.app-shell .eyebrow { color:var(--fx-orange) !important; }
+.app-shell .stat-card .stat-top svg { color:var(--fx-orange); }
+.app-shell button.primary, .fenix-auth-screen button.primary {
+  background:linear-gradient(135deg, #ff7300 0%, #ff5400 100%) !important;
+  border:1px solid transparent !important;
+  color:#fff !important;
+  border-radius:11px;
+  font-weight:750;
+  box-shadow:0 6px 18px rgba(255,96,0,.19);
+}
+.app-shell button.primary:hover, .fenix-auth-screen button.primary:hover {
+  background:var(--fx-orange-hover) !important;
+}
+.app-shell button.secondary, .fenix-auth-screen button.secondary,
+.app-shell button.icon-btn {
+  background:var(--fx-surface-alt) !important;
+  color:var(--fx-ink) !important;
+  border:1px solid var(--fx-border) !important;
+  border-radius:10px;
+}
+.app-shell button.secondary:hover, .fenix-auth-screen button.secondary:hover {
+  border-color:var(--fx-orange) !important;
+  color:var(--fx-orange) !important;
+}
+.app-shell input, .app-shell select, .app-shell textarea,
+.fenix-auth-screen input, .fenix-auth-screen select, .fenix-auth-screen textarea {
+  color:var(--fx-ink) !important;
+  background:var(--fx-input) !important;
+  border:1px solid var(--fx-border) !important;
+  border-radius:10px;
+}
+.app-shell input:focus, .app-shell select:focus, .app-shell textarea:focus,
+.fenix-auth-screen input:focus {
+  outline:2px solid rgba(255,96,0,.25);
+  border-color:var(--fx-orange) !important;
+}
+.app-shell input::placeholder, .fenix-auth-screen input::placeholder,
+.app-shell textarea::placeholder { color:var(--fx-muted) !important; opacity:.72; }
+.app-shell label, .fenix-auth-screen label { color:var(--fx-ink); }
+.app-shell .table-wrap { border-radius:12px; overflow-x:auto; border:1px solid var(--fx-border); }
+.app-shell table { background:var(--fx-surface) !important; color:var(--fx-ink) !important; }
+.app-shell table thead, .app-shell table th {
+  background:var(--fx-surface-alt) !important;
+  color:var(--fx-muted) !important;
+  border-color:var(--fx-border) !important;
+}
+.app-shell table td, .app-shell table tr {
+  background:transparent !important;
+  color:var(--fx-ink) !important;
+  border-color:var(--fx-border) !important;
+}
+.app-shell table tbody tr:hover { background:var(--fx-surface-alt) !important; }
+.app-shell table td small { color:var(--fx-muted) !important; }
+.app-shell .filters, .app-shell .status-row, .app-shell .step { border-color:var(--fx-border) !important; }
+.app-shell .vehicle-icon, .app-shell .notice-icon, .app-shell .coming-illustration {
+  color:var(--fx-orange) !important;
+  background:rgba(255,96,0,.10) !important;
+}
+.app-shell .modal-backdrop { background:rgba(0,0,0,.72) !important; }
+.app-shell .modal { background:var(--fx-surface) !important; }
+.app-shell .toast { background:var(--fx-surface) !important; color:var(--fx-ink) !important; border:1px solid var(--fx-orange) !important; }
+
+/* Login e recuperação de senha: mesmas funções originais. */
+.fenix-auth-screen {
+  min-height:100dvh;
+  width:100%;
+  padding:0 !important;
+  display:grid !important;
+  grid-template-columns:minmax(350px, 1fr) minmax(400px, 1fr);
+  align-items:stretch;
+  background:var(--fx-bg) !important;
+  color:var(--fx-ink);
+}
+.fenix-auth-hero {
+  min-height:100dvh;
+  display:flex;
+  align-items:center;
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+  background:radial-gradient(ellipse at 78% 20%,rgba(255,96,0,.24),transparent 46%),
+    linear-gradient(153deg,#080c12 0%,#151c25 65%,#07090e 100%);
+  color:white;
+}
+.fenix-auth-hero::before {
+  content:"";
+  position:absolute;
+  width:82vw;
+  height:82vw;
+  min-width:600px;
+  min-height:600px;
+  border:1px solid rgba(255,115,20,.2);
+  border-radius:50%;
+  right:20%;
+  bottom:-72%;
+  box-shadow:0 0 0 70px rgba(255,96,0,.035),0 0 0 150px rgba(255,96,0,.025);
+  z-index:-1;
+}
+.fenix-auth-hero::after {
+  content:"";
+  width:7px;
+  height:125%;
+  background:linear-gradient(#ff9a18,#ff5b00,#fd3e00);
+  position:absolute;
+  right:-2px;
+  transform:rotate(10deg);
+  box-shadow:0 0 22px rgba(255,95,0,.15);
+}
+.fenix-auth-hero-content { max-width:580px; padding:42px clamp(28px,5.5vw,94px); }
+.fenix-auth-symbol {
+  display:block;
+  width:190px;
+  max-width:55%;
+  height:182px;
+  object-fit:contain;
+  background:#fff;
+  border-radius:24px;
+  padding:9px;
+  box-shadow:0 22px 40px rgba(0,0,0,.2);
+  margin-bottom:30px;
+}
+.fenix-auth-hero-kicker {
+  color:#ff811b;
+  font-weight:850;
+  font-size:13px;
+  letter-spacing:.18em;
+  margin-bottom:16px;
+}
+.fenix-auth-hero h2 {
+  color:#fff !important;
+  font-size:clamp(29px,3vw,52px);
+  letter-spacing:-.04em;
+  line-height:1.09;
+  margin:0 0 16px;
+}
+.fenix-auth-hero p {
+  color:#c9d1dc;
+  max-width:400px;
+  font-size:16px;
+  line-height:1.6;
+}
+.fenix-auth-rule { display:block; width:67px; height:5px; border-radius:9px; background:var(--fx-orange); margin-top:28px; }
+.fenix-auth-card {
+  width:min(460px, calc(100% - 48px)) !important;
+  max-width:460px !important;
+  align-self:center;
+  justify-self:center;
+  margin:36px auto !important;
+  padding:32px !important;
+  border-radius:22px !important;
+  background:var(--fx-surface) !important;
+  color:var(--fx-ink) !important;
+  border:1px solid var(--fx-border) !important;
+  box-shadow:var(--fx-shadow) !important;
+}
+.fenix-login-theme { display:flex; justify-content:flex-end; margin-bottom:6px; }
+.fenix-login-brand {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  margin:8px 0 21px;
+  padding:10px;
+  border-radius:14px;
+  background:#fff;
+}
+.fenix-login-brand img { width:min(310px, 100%); max-height:140px; object-fit:contain; }
+.fenix-auth-card .eyebrow { font-size:11px; font-weight:800; letter-spacing:.14em; color:var(--fx-orange) !important; text-align:center; }
+.fenix-auth-card h1 { font-size:clamp(25px,2.1vw,34px); color:var(--fx-ink) !important; margin:12px 0 8px; }
+.fenix-auth-card .muted, .fenix-auth-card .tiny { color:var(--fx-muted) !important; }
+.fenix-auth-card .stack { gap:14px; }
+.fenix-auth-card .stack label { display:flex; flex-direction:column; gap:7px; font-weight:650; }
+.fenix-auth-card .stack input { width:100%; min-width:0; box-sizing:border-box; }
+.fenix-auth-card .stack button.primary { min-height:46px; }
+.fenix-auth-card p[role="alert"] { background:rgba(227,52,52,.09); border-radius:8px; padding:12px; }
+@media (max-width:1100px) {
+  .fenix-theme-toggle span { display:none; }
+  .fenix-theme-toggle { width:40px; padding:8px; }
+}
+@media (max-width:850px) {
+  .fenix-auth-screen { display:flex !important; align-items:center; justify-content:center; padding:22px 0 !important; }
+  .fenix-auth-hero { display:none; }
+  .fenix-auth-card { margin:20px auto !important; }
+}
+@media (max-width:520px) {
+  .fenix-auth-card { width:calc(100% - 28px) !important; padding:22px !important; }
+  .fenix-sidebar-logo { width:150px; height:70px; }
+  .app-shell .topbar .connection { display:none; }
+}
+
+
+/* === FÊNIX 2.0 — composição fiel ao conceito aprovado === */
+:root { --fx-orange:#ff6300; --fx-orange-hover:#ed5100; --fx-charcoal:#22262b; }
+html[data-fenix-theme="dark"] { --fx-bg:#0f1114; --fx-menu:#17191c; --fx-surface:#1e2227; --fx-surface-alt:#272b31; --fx-border:#333940; --fx-ink:#f6f7f9; --fx-muted:#abb2bc; }
+html[data-fenix-theme="light"] { --fx-bg:#f3f4f5; --fx-menu:#fff; --fx-surface:#fff; --fx-surface-alt:#f3f3f4; --fx-border:#e4e5e8; --fx-ink:#16181b; --fx-muted:#67707a; }
+* { scrollbar-color:#ff6300 transparent; }
+.fenix-logo-pair {display:inline-flex; align-items:center; justify-content:center; width:100%; }
+.fenix-logo-pair img {object-fit:contain; display:block; width:100%; height:100%; max-height:100%; }
+.fenix-logo-pair .fenix-logo-dark {display:none;}
+html[data-fenix-theme='dark'] .fenix-logo-pair .fenix-logo-light{display:none;}
+html[data-fenix-theme='dark'] .fenix-logo-pair .fenix-logo-dark{display:block;}
+/* Menu escuro e claro; logotipo e navegação reproduzem o mockup */
+.fenix-premium-shell {display:flex !important; min-height:100dvh; background:var(--fx-bg) !important; gap:0 !important;}
+.fenix-premium-shell .sidebar {width:238px !important; min-width:238px; flex:0 0 238px; height:100dvh; position:sticky !important; top:0; z-index:20; padding:18px 12px !important; display:flex; flex-direction:column; overflow-y:auto; box-sizing:border-box;}
+.fenix-premium-shell .main{flex:1; min-width:0; width:auto !important; margin:0 !important; max-width:none !important; padding:0 !important; background:var(--fx-bg)!important;}
+.fenix-premium-shell .sidebar .fenix-brand {padding:13px 5px 18px !important; margin-bottom:12px; justify-content:center;}
+.fenix-premium-shell .fenix-sidebar-logo {background:transparent; width:180px; height:154px; max-width:100%; padding:0; box-shadow:none; border-radius:0;}
+.fenix-premium-shell .workspace-label {padding:7px 12px 13px !important; font-size:9px!important; font-weight:850; opacity:.75;}
+.fenix-premium-shell .sidebar nav{display:flex; flex-direction:column; gap:5px;}
+.fenix-premium-shell .sidebar nav .nav-item,.fenix-premium-shell .sidebar .sidebar-bottom .nav-item{height:44px!important; min-height:44px; padding:0 14px !important; display:flex;align-items:center;gap:13px;border-radius:9px !important; font-size:13px; font-weight:650;}
+.fenix-premium-shell .sidebar nav .nav-item.selected{background:linear-gradient(90deg,#ff6400,#ff780b)!important; box-shadow:0 4px 12px rgba(255,99,0,.22);}
+.fenix-premium-shell .sidebar nav .nav-item svg{width:19px;height:19px;}
+.fenix-premium-shell .sidebar-bottom{margin-top:auto;}
+.fenix-premium-shell .security-note {font-size:11px;}
+.fenix-topbar{height:76px !important; min-height:76px; padding:0 clamp(18px,2.5vw,40px)!important;display:flex;align-items:center;justify-content:space-between;gap:20px;}
+.fenix-topbar-title{display:flex;flex-direction:column;gap:4px;}
+.fenix-topbar-title b{font-size:19px;font-weight:850;color:var(--fx-ink);}
+.fenix-topbar-overline{font-size:9px;font-weight:800;letter-spacing:.12em;color:var(--fx-muted);}
+.fenix-topbar .top-actions{display:flex;align-items:center;gap:12px;}
+.fenix-topbar .fenix-theme-toggle{width:40px; height:40px; padding:0!important;border:1px solid var(--fx-border);border-radius:10px!important;background:var(--fx-surface-alt)!important;}
+.fenix-topbar .fenix-theme-toggle span{display:none;}
+.fenix-live-status{font-size:12px; display:flex;align-items:center;gap:6px;color:var(--fx-muted);}
+.fenix-live-status.online svg{color:#29b879;}
+.fenix-user-chip {display:flex;align-items:center;gap:9px; border-left:1px solid var(--fx-border);padding-left:14px; min-width:0;}
+.fenix-user-chip .avatar{width:34px;height:34px;min-width:34px;border-radius:50%!important;background:var(--fx-ink)!important;color:var(--fx-surface)!important;display:flex;align-items:center;justify-content:center;font-weight:900;}
+.fenix-user-text{display:flex;flex-direction:column;gap:2px;max-width:148px;overflow:hidden;}
+.fenix-user-text b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fenix-user-text small{font-size:10px;color:var(--fx-muted);}
+.fenix-premium-shell .content {width:auto!important;max-width:none!important;margin:0!important;padding:clamp(18px,2.3vw,36px)!important;}
+/* Painel com o mesmo ritmo visual do mockup */
+.fenix-dashboard-intro{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:24px;}
+.fenix-dashboard-intro h1{font-size:clamp(25px,2.2vw,35px)!important;font-weight:850;letter-spacing:-.04em;margin:3px 0 5px;line-height:1.2;}
+.fenix-dashboard-intro p{margin:0;font-size:13px;color:var(--fx-muted);}
+.fenix-dashboard-intro .fenix-overline{color:var(--fx-orange);font-size:10px;font-weight:900;letter-spacing:.17em;}
+.fenix-add-button{min-height:42px; padding:10px 17px; display:flex;align-items:center;gap:8px;white-space:nowrap;}
+.fenix-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 20px;}
+.fenix-kpi{min-width:0;border-radius:13px; padding:19px 19px 18px;display:flex;flex-direction:column;justify-content:center;gap:6px;box-shadow:0 9px 20px rgba(0,0,0,.07);}
+.fenix-kpi-charcoal{background:linear-gradient(135deg,#393c40,#1b1e22);color:#fff;}
+.fenix-kpi-orange{background:linear-gradient(135deg,#ff7a00,#fa5200);color:#fff;}
+.fenix-kpi-head{display:flex;align-items:center;gap:10px;font-weight:750;font-size:12px;}
+.fenix-kpi-head svg{flex:0 0 auto;opacity:.95;}
+.fenix-kpi strong{font-weight:900;font-size:clamp(25px,2.3vw,34px);line-height:1.05;color:#fff;letter-spacing:-.04em;}
+.fenix-kpi .fenix-kpi-money{font-size:clamp(19px,1.85vw,27px);}
+.fenix-kpi small{color:rgba(255,255,255,.83);font-size:11px;line-height:1.25;}
+.fenix-analytics-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);gap:17px;margin-bottom:19px;}
+.fenix-dash-panel{min-width:0;background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:14px;padding:21px 23px 22px;box-shadow:0 4px 13px rgba(0,0,0,.035);}
+.fenix-panel-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px;}
+.fenix-panel-title h2{margin:0 0 6px;font-size:17px;line-height:1.25;font-weight:850;letter-spacing:-.02em;color:var(--fx-ink);}
+.fenix-panel-title p{margin:0;color:var(--fx-muted);font-size:11px;line-height:1.4;}
+.fenix-panel-pill{background:rgba(255,96,0,.11);color:var(--fx-orange);padding:10px;border-radius:9px;font-size:11px;font-weight:800;white-space:nowrap;}
+.fenix-chart-container{position:relative;padding-left:70px;margin-top:10px;}
+.fenix-y-axis{position:absolute;left:0;top:4px;bottom:31px;display:flex;flex-direction:column;justify-content:space-between;color:var(--fx-muted);font-size:9px;width:66px;text-align:right;}
+.fenix-chart-svg{width:100%;height:200px;overflow:visible;}
+.fenix-grid-line{stroke:var(--fx-border);stroke-width:1;stroke-dasharray:3 5;}
+.fenix-chart-area{fill:rgba(255,99,0,.11);stroke:none;}
+.fenix-chart-line{fill:none;stroke:#ff6300;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;}
+.fenix-chart-point{fill:#fff;stroke:#ff6300;stroke-width:3;vector-effect:non-scaling-stroke;}
+.fenix-x-axis{display:flex;justify-content:space-between;margin:2px 12px 0 8px;color:var(--fx-muted);font-size:11px;text-transform:capitalize;}
+.fenix-donut-grid{min-height:213px;display:grid;grid-template-columns:155px minmax(0,1fr);gap:19px;align-items:center;}
+.fenix-donut{width:155px;height:155px;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05);}
+.fenix-donut-hole{width:89px;height:89px;border-radius:50%;background:var(--fx-surface);display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.fenix-donut-hole b{font-size:27px;letter-spacing:-.04em;color:var(--fx-ink);}
+.fenix-donut-hole small{color:var(--fx-muted);font-size:11px;}
+.fenix-donut-legend{display:flex;flex-direction:column;gap:10px;}
+.fenix-donut-legend>div{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:7px;align-items:center;font-size:11px;}
+.fenix-donut-legend>div span:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--fx-muted);}
+.fenix-donut-legend b{font-size:11px;}
+.fenix-legend-dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+.fenix-see-all{border:0;background:none;padding:6px;color:#ff6300;font-weight:750;font-size:12px;text-decoration:underline;cursor:pointer;}
+.fenix-chart-empty{min-height:150px;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--fx-muted);text-align:center;}
+.fenix-recent-panel .table-wrap{border:0 !important;border-radius:0 !important;}
+.fenix-recent-panel table{width:100%;border-collapse:collapse;}
+.fenix-recent-panel th{font-weight:750!important;font-size:11px!important;}
+.fenix-recent-panel td{padding:13px 10px!important;font-size:12px!important;}
+.fenix-premium-shell .footer{background:transparent;}
+/* Login com duas zonas e fotografia, ao invés de só coloração. */
+.fenix-auth-screen{display:grid!important;grid-template-columns:44% 56%;width:100%;min-height:100dvh;overflow:hidden;background:var(--fx-bg)!important;}
+.fenix-auth-hero{position:relative;min-height:100dvh;display:block;isolation:isolate;overflow:hidden;border-radius:0;background:linear-gradient(90deg,rgba(0,0,0,.10),rgba(0,0,0,.02)),url('/fenix-guincho-dia.jpg') center 54% / cover no-repeat!important;clip-path:polygon(0 0,100% 0,92% 100%,0% 100%);z-index:1;}
+html[data-fenix-theme='dark'] .fenix-auth-hero{background-image:linear-gradient(90deg,rgba(0,0,0,.20),rgba(0,0,0,.03)),url('/fenix-guincho-noite.jpg')!important;}
+.fenix-auth-hero::before{content:"";position:absolute;inset:0;z-index:0;border:0;box-shadow:none;border-radius:0;background:linear-gradient(0deg,rgba(0,0,0,.66),transparent 42%);width:auto;height:auto;min-width:0;min-height:0;}
+.fenix-auth-hero::after{content:"";position:absolute;right:7.7%;top:-4%;height:108%;width:11px;transform:skew(-5deg);background:#ff6b00;box-shadow:none;z-index:1;}
+.fenix-hero-copy{position:absolute;bottom:40px;left:clamp(24px,4vw,75px);z-index:3;color:#fff;display:flex;flex-direction:column;gap:7px;text-shadow:0 2px 8px rgba(0,0,0,.5);}
+.fenix-hero-copy b{letter-spacing:.15em;font-size:12px;}
+.fenix-hero-copy span:last-child{font-size:13px;opacity:.9;}
+.fenix-hero-accent{display:block;width:58px;height:4px;background:#ff6b00;margin-bottom:8px;}
+.fenix-auth-card{position:relative;width:min(470px,calc(100% - 50px))!important;max-width:470px!important;padding:10px 24px 24px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;align-self:center;justify-self:center;}
+.fenix-auth-screen .fenix-login-theme{position:absolute;top:-20px;right:0;z-index:3;}
+.fenix-auth-screen .fenix-login-theme .fenix-theme-toggle{min-height:39px;}
+.fenix-login-brand{display:flex;justify-content:center;align-items:center;background:transparent!important;min-height:270px;padding:8px 12px!important;margin:0 auto 10px!important;}
+.fenix-login-logo{display:flex!important;width:300px;max-width:100%;height:255px;}
+.fenix-login-brand .fenix-logo-pair img{width:100%;height:100%;object-fit:contain;max-height:none;}
+.fenix-auth-card .eyebrow{display:none;}
+.fenix-auth-card h1{text-align:center;color:var(--fx-ink)!important;font-size:21px!important;font-weight:850;letter-spacing:-.01em;margin:0 0 24px!important;}
+.fenix-auth-card .muted{font-size:12px;text-align:center;margin-top:0;margin-bottom:22px;}
+.fenix-auth-card .stack{gap:17px!important;}
+.fenix-auth-card .stack label{font-size:12px;font-weight:750;gap:7px;}
+.fenix-auth-card .stack input{padding:14px 16px;min-height:47px;border-radius:10px!important;box-shadow:0 2px 9px rgba(0,0,0,.055);}
+.fenix-auth-card .stack button.primary{min-height:48px;font-size:16px;font-weight:850;}
+.fenix-auth-card .stack button.secondary{border:0!important;background:transparent!important;box-shadow:none!important;color:var(--fx-orange)!important;align-self:center;padding:4px 6px;}
+.fenix-auth-card .tiny{text-align:center;font-size:10px;margin-top:25px;opacity:.7;}
+html[data-fenix-theme='dark'] .fenix-auth-screen{background:radial-gradient(ellipse at 60% 20%,#21262d,#101216 68%)!important;}
+html[data-fenix-theme='dark'] .fenix-auth-card .stack input{background:#252a30!important;}
+html[data-fenix-theme='dark'] .fenix-auth-card .stack button.secondary{color:#ff8a36!important;}
+@media(max-width:1350px){
+ .fenix-donut-grid{grid-template-columns:120px 1fr;gap:12px;}
+ .fenix-donut{width:120px;height:120px;}
+ .fenix-donut-hole{width:71px;height:71px;}
+ .fenix-kpi{padding:17px 13px;}
+}
+@media(max-width:1100px){
+ .fenix-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .fenix-analytics-grid{grid-template-columns:minmax(0,1fr);}
+ .fenix-donut-grid{grid-template-columns:155px minmax(0,1fr);}
+ .fenix-donut{width:155px;height:155px;}
+ .fenix-donut-hole{width:89px;height:89px;}
+ .fenix-premium-shell .sidebar{width:211px!important;min-width:211px;flex-basis:211px;}
+}
+@media(max-width:850px){
+ .fenix-auth-screen{display:flex!important;align-items:center;justify-content:center;padding:15px!important;}
+ .fenix-auth-hero{display:none!important;}
+ .fenix-auth-card{width:min(480px,100%)!important;padding:20px!important;background:var(--fx-surface)!important;border:1px solid var(--fx-border)!important;border-radius:18px!important;}
+ .fenix-auth-screen .fenix-login-theme{top:7px;right:7px;}
+ .fenix-login-brand{min-height:210px;}
+ .fenix-login-logo{height:210px;}
+ .fenix-premium-shell .sidebar{position:fixed!important;left:0;top:0;height:100dvh;width:252px!important;min-width:252px;transform:translateX(-103%);transition:transform .25s;}
+ .fenix-premium-shell .sidebar.show{transform:translateX(0);}
+ .fenix-premium-shell .main{width:100%!important;}
+}
+@media(max-width:620px){
+ .fenix-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+ .fenix-kpi strong{font-size:26px;}
+ .fenix-kpi-head{font-size:10px;gap:7px;}
+ .fenix-kpi-head svg{width:20px;}
+ .fenix-dashboard-intro{align-items:flex-start;flex-direction:column;}
+ .fenix-dash-panel{padding:18px 14px;}
+ .fenix-chart-container{padding-left:44px;}
+ .fenix-y-axis{width:41px;font-size:7.5px;}
+ .fenix-donut-grid{grid-template-columns:116px minmax(0,1fr);}
+ .fenix-donut{width:116px;height:116px;}
+ .fenix-donut-hole{width:70px;height:70px;}
+ .fenix-topbar{padding:0 13px!important;}
+ .fenix-topbar-title b{font-size:14px;}
+ .fenix-live-status{display:none;}
+ .fenix-user-text{display:none;}
+ .fenix-user-chip{padding-left:7px;}
+ .fenix-panel-pill{white-space:normal;}
+}
+
+/* ============================================================
+   FÊNIX — V3: adaptação do layout aprovado (13/11/2026)
+   Apenas apresentação: usa o mesmo Supabase, formulários e tabelas.
+   ============================================================ */
+html[data-fenix-theme='light']{--fx-bg:#f4f4f5;--fx-surface:#fff;--fx-surface-alt:#f4f5f6;--fx-ink:#0b0c0e;--fx-muted:#63666d;--fx-border:#dfe1e4;--fx-menu:#ffffff;}
+html[data-fenix-theme='dark']{--fx-bg:#101113;--fx-surface:#1e2023;--fx-surface-alt:#2b2d30;--fx-ink:#f8f8f9;--fx-muted:#bdc0c4;--fx-border:#37393f;--fx-menu:#17191c;}
+
+/* Área interna: apenas menu com o logotipo + painel e dados.
+   A fotografia do Iveco Tector fica exclusiva da tela de login. */
+.fenix-premium-shell .sidebar{box-shadow:3px 0 22px rgba(0,0,0,.025);}
+.fenix-premium-shell .sidebar .fenix-brand{padding:4px 3px 6px!important;margin:0 0 8px!important;}
+.fenix-premium-shell .sidebar .workspace-label{padding-top:0!important;padding-bottom:6px!important;}
+.fenix-premium-shell .sidebar nav{gap:2px;}
+.fenix-premium-shell .sidebar nav .nav-item{min-height:40px!important;height:40px!important;border-radius:9px!important;}
+.fenix-premium-shell .sidebar .security-note{display:none;}
+.fenix-premium-shell .sidebar .version{font-size:9px;}
+
+/* Painel compacto, com cara de central de operações. */
+.fenix-premium-shell .fenix-topbar{height:62px!important;min-height:62px!important;padding:0 19px!important;}
+.fenix-topbar-title b{font-size:16px;}
+.fenix-topbar-overline{font-size:8px;}
+.fenix-topbar .top-actions{gap:8px;}
+.fenix-premium-shell .content.fenix-dashboard{padding:15px 18px 24px!important;}
+.fenix-dashboard-intro{margin-bottom:13px;gap:10px;}
+.fenix-dashboard-intro h1{font-size:clamp(22px,2vw,29px)!important;margin:0 0 3px;}
+.fenix-dashboard-intro .fenix-overline{display:none;}
+.fenix-dashboard-intro p{font-size:11px;line-height:1.4;}
+.fenix-add-button{font-size:11px;min-height:38px;}
+.fenix-kpi-grid{gap:9px;margin-bottom:12px;}
+.fenix-kpi{min-height:84px;border-radius:12px;padding:12px 13px;gap:5px;}
+.fenix-kpi-head{font-size:10px;gap:8px;}
+.fenix-kpi-head svg{width:23px;height:23px;}
+.fenix-kpi strong{font-size:clamp(20px,2.3vw,31px);}
+.fenix-kpi .fenix-kpi-money{font-size:clamp(15px,1.7vw,23px);white-space:normal;overflow-wrap:anywhere;}
+.fenix-kpi small{font-size:10px;}
+.fenix-analytics-grid{gap:11px;grid-template-columns:minmax(0,1.3fr) minmax(230px,1fr);margin-bottom:12px;}
+.fenix-dash-panel{border-radius:12px;padding:14px;}
+.fenix-panel-title{margin-bottom:11px;}
+.fenix-panel-title h2{font-size:14px;margin:0 0 3px;}
+.fenix-panel-title p{font-size:10px;}
+.fenix-panel-pill{display:flex;flex-direction:column;text-align:center;align-items:center;gap:3px;line-height:1.1;font-size:11px;background:rgba(255,103,0,.12);}
+.fenix-panel-pill small{font-size:9px;font-weight:700;color:var(--fx-ink);}
+.fenix-panel-pill b{font-size:14px;color:#f96400;}
+.fenix-chart-container{padding-left:51px;}
+.fenix-chart-svg{height:158px;}
+.fenix-y-axis{width:45px;bottom:26px;font-size:9px;}
+.fenix-x-axis{font-size:10px;}
+.fenix-chart-area{fill:url('#fenix-area-gradient');}
+.fenix-chart-caption{color:var(--fx-muted);font-size:9px;text-align:right;margin:5px 0 0;}
+.fenix-donut-grid{min-height:176px;grid-template-columns:minmax(90px,130px) minmax(0,1fr);gap:10px;}
+.fenix-donut{height:auto;width:100%;max-width:130px;}
+.fenix-donut-hole{height:58%;width:58%;}
+.fenix-donut-hole b{font-size:22px;}
+.fenix-donut-legend{gap:8px;}
+.fenix-donut-legend>div{font-size:10px;grid-template-columns:7px minmax(0,1fr) 28px;gap:6px;}
+.fenix-donut-legend b{font-size:10px;text-align:right;}
+.fenix-recent-panel{padding:14px 14px 10px;}
+.fenix-recent-panel .fenix-panel-title{margin-bottom:7px;}
+.fenix-recent-panel .fenix-panel-title p{display:none;}
+.fenix-recent-panel th{font-size:10px!important;padding:9px 9px!important;white-space:nowrap;}
+.fenix-recent-panel td{font-size:11px!important;padding:10px 9px!important;white-space:nowrap;}
+.fenix-consumption-pill{background:rgba(23,147,80,.15);color:#087443;border-radius:7px;padding:5px 8px;font-weight:800;white-space:nowrap;}
+html[data-fenix-theme='dark'] .fenix-consumption-pill{background:rgba(18,121,59,.34);color:#abefc5;}
+.fenix-no-average{color:var(--fx-muted);}
+
+/* Tela de login com Iveco Tector + automóvel na prancha; recuperações preservadas. */
+.fenix-auth-screen{grid-template-columns:52% 48%;}
+.fenix-auth-hero{
+  clip-path:polygon(0 0,100% 0,91% 100%,0 100%);
+  background:#120e0e url('/fenix-tector-vertical-claro.jpg') center center / cover no-repeat!important;
+}
+html[data-fenix-theme='dark'] .fenix-auth-hero{background-image:url('/fenix-tector-vertical-escuro.jpg')!important;}
+.fenix-auth-hero::after{width:13px;right:7.3%;transform:skew(-5deg);background:#ff6500;}
+.fenix-auth-hero::before{background:linear-gradient(to bottom,transparent 53%,rgba(0,0,0,.62) 100%);}
+.fenix-hero-copy{bottom:33px;left:clamp(25px,3.5vw,58px);right:22%;gap:5px;}
+.fenix-hero-copy b{letter-spacing:-.01em;font-size:clamp(18px,2.3vw,30px);line-height:1.17;font-style:italic;text-transform:none;}
+.fenix-hero-copy em{color:#ff8a22;}
+.fenix-auth-card{max-width:485px!important;width:min(485px,calc(100% - 52px))!important;}
+.fenix-auth-screen .fenix-login-theme{top:8px;right:6px;}
+.fenix-login-brand{min-height:215px;margin-bottom:0!important;}
+.fenix-login-logo{height:205px;max-width:300px;}
+.fenix-auth-card h1{font-size:20px!important;margin:0 0 18px!important;}
+.fenix-auth-card .muted{margin-bottom:16px;}
+.fenix-auth-card .stack{gap:12px!important;}
+.fenix-auth-card .stack input{height:48px;}
+.fenix-auth-card .stack button.primary{margin-top:5px;min-height:48px;}
+
+/* Não sacrificar o uso das telas administrativas em computadores menores. */
+@media(max-width:1100px){
+  .fenix-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .fenix-analytics-grid{grid-template-columns:1fr;}
+  .fenix-donut-grid{grid-template-columns:140px 1fr;}
+  .fenix-donut{max-width:140px;}
+}
+@media(max-width:850px){
+  .fenix-auth-screen{display:flex!important;}
+  .fenix-auth-hero{display:none!important;}
+  .fenix-premium-shell .content.fenix-dashboard{padding:18px 12px!important;}
+  .fenix-auth-card{background:var(--fx-surface)!important;}
+}
+@media(max-width:620px){
+  .fenix-dashboard-intro{flex-direction:column;align-items:flex-start;}
+  .fenix-kpi-grid{gap:9px;}
+  .fenix-kpi{padding:11px;min-height:90px;}
+  .fenix-kpi strong{font-size:24px;}
+  .fenix-analytics-grid{gap:11px;}
+  .fenix-donut-grid{grid-template-columns:112px minmax(0,1fr);}
+  .fenix-donut{max-width:112px;}
+  .fenix-recent-panel{overflow-x:auto;}
+}
+
+
+/* FÊNIX V5 — restaura e garante o Iveco Tector APENAS no login. */
+@media (min-width: 851px) {
+  .fenix-auth-screen > .fenix-auth-hero {
+    display:block !important;
+    grid-column:1 / 2;
+    visibility:visible !important;
+    opacity:1 !important;
+    width:100%;
+    min-height:100dvh;
+    position:relative;
+    overflow:hidden;
+    background:#15171a !important;
+  }
+  .fenix-auth-screen > .fenix-auth-card { grid-column:2 / 3; }
+}
+.fenix-auth-screen .fenix-auth-hero .fenix-truck-scene {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center 52%;
+  display:block;
+  max-width:none;
+  opacity:1;
+  z-index:0;
+}
+.fenix-auth-screen .fenix-auth-hero .fenix-truck-night { display:none; }
+html[data-fenix-theme='dark'] .fenix-auth-screen .fenix-auth-hero .fenix-truck-day { display:none; }
+html[data-fenix-theme='dark'] .fenix-auth-screen .fenix-auth-hero .fenix-truck-night { display:block; }
+.fenix-auth-screen .fenix-auth-hero::before {z-index:1;pointer-events:none;}
+.fenix-auth-screen .fenix-auth-hero::after {z-index:2;pointer-events:none;}
+.fenix-auth-screen .fenix-auth-hero .fenix-hero-copy {z-index:3;}
+@media(max-width:850px) {
+  .fenix-auth-screen > .fenix-auth-hero {display:none !important;}
+}
+
+/* V7 — ações administrativas e formulários de correção de abastecimentos */
+.fenix-fueling-actions { display:flex; flex-wrap:nowrap; gap:6px; }
+.fenix-fueling-actions .secondary { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.fenix-fueling-actions .fenix-danger-action { color:#ef5b53!important; border-color:rgba(239,91,83,.35)!important; }
+.fenix-fueling-actions .fenix-danger-action:hover { background:rgba(239,91,83,.10)!important; }
+.fenix-admin-fueling-modal { width:min(860px,95vw); max-width:860px!important; max-height:90dvh; overflow-y:auto; }
+.fenix-admin-delete-modal { width:min(550px,95vw); max-width:550px!important; }
+.fenix-checkbox-label { display:flex; align-items:center; gap:10px; }
+.fenix-checkbox-label input { width:18px!important; height:18px!important; }
+.fenix-delete-form label { display:flex; flex-direction:column; gap:6px; }
+.fenix-delete-form textarea { width:100%; min-height:88px; }
+.fenix-confirm-delete { background:#c83528; color:white; border:0; padding:12px 17px; border-radius:9px; font-weight:700; cursor:pointer; }
+.fenix-confirm-delete:hover { background:#ad271c; }
+.fenix-confirm-delete:disabled {opacity:.5;cursor:wait;}
