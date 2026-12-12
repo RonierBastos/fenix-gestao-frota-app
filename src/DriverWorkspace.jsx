@@ -1,19 +1,21 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {Fuel,Plus,History,BarChart3,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets} from 'lucide-react';
+import {Fuel,Plus,History,BarChart3,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets,Moon,Sun} from 'lucide-react';
 import './driver.css';
 
 const fuelOptions=['Diesel S10','Diesel S500','Arla-32','Gasolina','Etanol','GNV'];
-const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'full',notes:'',correction_reason:''});
+const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'partial',notes:'',correction_reason:''});
 function localNow(){const d=new Date(),p=v=>String(v).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
 function fmt(n,d=2){return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function cash(n){return Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
 const recordTime=f=>f.fueling_at||f.created_at;
+const brazilMonthKey=(value)=>{const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).formatToParts(new Date(value));return parts.find(x=>x.type==='year')?.value+'-'+parts.find(x=>x.type==='month')?.value};
+const brazilMonthLabel=(value)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}).format(new Date(value));
 const fuelUnit=t=>t==='GNV'?'m³':'L';
 function useRecords(client,user){
  const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const reload=async()=>{
   if(!client||!user)return;
-  const [v,f]=await Promise.all([client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),client.from('fuelings').select('*,vehicles(plate,model)').is('deleted_at',null).order('fueling_at',{ascending:false})]);
+  const [v,f]=await Promise.all([client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),client.from('fuelings').select('*,vehicles(plate,model)').eq('driver_id',user.id).is('deleted_at',null).order('fueling_at',{ascending:false})]);
   if(v.error||f.error)setError(v.error?.message||f.error?.message||'Não foi possível atualizar os dados.');
   else{setError('');setVehicles(v.data||[]);setFuelings((f.data||[]).sort((a,b)=>new Date(recordTime(b))-new Date(recordTime(a))))}
   setLoading(false);
@@ -60,9 +62,9 @@ const editWithinFiveDays=record=>{
  const created=new Date(record?.created_at||'').getTime();
  return Number.isFinite(created)&&created<=Date.now()&&Date.now()-created<5*24*60*60*1000;
 };
-export default function DriverWorkspace({client,session,profile,onLogout}){
+export default function DriverWorkspace({client,session,profile,onLogout,theme,onToggleTheme}){
  const {vehicles,fuelings,loading,error,reload}=useRecords(client,session?.user);
- const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[mineOnly,setMineOnly]=useState(false),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
+ const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
  const [profilePhotoPath,setProfilePhotoPath]=useState(profile?.avatar_path||null),[profilePhotoUrl,setProfilePhotoUrl]=useState('');
  const [uploadingAvatar,setUploadingAvatar]=useState(false),[accountNotice,setAccountNotice]=useState('');
@@ -117,7 +119,9 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
   client.rpc('fenix_driver_used_fueling_edits').then(({data})=>setUsedEdits(new Set((data||[]).map(String))));
  },[canEditOnce,session?.user?.id]);
  const selected=vehicles.find(v=>v.id===vehicleId);
- const shown=useMemo(()=>fuelings.filter(f=>(vehicleId==='all'||f.vehicle_id===vehicleId)&&(!mineOnly||f.driver_id===session?.user?.id)),[fuelings,vehicleId,mineOnly,session?.user?.id]);
+ const today=new Date();
+ const currentMonth=brazilMonthKey(today);
+ const shown=useMemo(()=>fuelings.filter(f=>(vehicleId==='all'||f.vehicle_id===vehicleId)&&brazilMonthKey(recordTime(f))===currentMonth),[fuelings,vehicleId,currentMonth]);
  const meters=useMemo(()=>consumption(fuelings,selected),[fuelings,selected]);
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
  const startNew=()=>{const f=fresh();if(vehicleId!=='all'){f.vehicle_id=vehicleId;f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';}setForm(f);setEditRecord(null);setReceipt(null);setOdometerPhoto(null);setMessage('');setFormOpen(true)};
@@ -173,6 +177,8 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
    <header className="driver-header">
     <div className="driver-header-mark"><Truck size={23}/></div>
     <div className="driver-header-user"><span>Olá, {name} 👋</span><strong>Fênix Auto Socorro</strong></div>
+    <button className="driver-header-theme" type="button" onClick={onToggleTheme} title={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}
+      aria-label={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}>{theme==='dark'?<Sun size={20}/>:<Moon size={20}/>}</button>
     <button className="driver-header-logout" onClick={onLogout} title="Sair"><LogOut size={20}/></button>
    </header>
    {!formOpen?<main className="driver-body">
@@ -187,14 +193,8 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
     {message&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
     {error&&<div className="driver-flash is-error">{error}</div>}
     {tab==='history'&&<>
-     <div className="driver-record-filter" role="group" aria-label="Filtrar histórico">
-       <button type="button" aria-pressed={!mineOnly} className={!mineOnly?'selected':''}
-         onClick={()=>setMineOnly(false)}>Histórico do veículo</button>
-       <button type="button" aria-pressed={mineOnly} className={mineOnly?'selected':''}
-         onClick={()=>setMineOnly(true)}>Meus abastecimentos</button>
-     </div>
-     <div className="driver-section-title"><strong>Histórico</strong><span>{shown.length} registros</span><button onClick={reload} title="Atualizar"><RefreshCw size={17}/></button></div>
-     {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Toque em + para registrar o primeiro.</p></div>:
+     <div className="driver-section-title"><div><strong>Meus abastecimentos</strong><small className="driver-month-caption">{brazilMonthLabel(today)}</small></div><span>{shown.length} registros</span><button onClick={reload} title="Atualizar"><RefreshCw size={17}/></button></div>
+     {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Você não possui abastecimentos registrados neste mês. Toque em + para adicionar.</p></div>:
      <div className="driver-history-list">{shown.map(f=>{
        const v=vehicles.find(v=>v.id===f.vehicle_id),avg=vehicleId==='all'?consumption(fuelings,v).byId.get(String(f.id)):meters.byId.get(String(f.id));
        const editable=canEditOnce&&f.created_by===session.user.id&&!usedEdits.has(String(f.id))&&editWithinFiveDays(f);
@@ -248,7 +248,12 @@ export default function DriverWorkspace({client,session,profile,onLogout}){
      <label>Preço por {fuelUnit(form.fuel_type)} *<input required inputMode="decimal" type="number" min="0.0001" step="0.0001" value={form.unit_price} onChange={e=>change('unit_price',e.target.value)}/></label></div>
      <div className="driver-form-two"><label>Valor total (R$) *<input required type="number" min="0" step="0.01" inputMode="decimal" value={form.total_amount} onChange={e=>change('total_amount',e.target.value)}/></label>
      <label>Hodômetro (km) *<input required type="number" min="0" step="1" inputMode="numeric" value={form.odometer} onChange={e=>change('odometer',e.target.value)}/></label></div>
-     <label>Estado do tanque<select value={form.tank_fill_status} onChange={e=>change('tank_fill_status',e.target.value)}><option value="full">Cheio confirmado</option><option value="partial">Parcial confirmado</option><option value="unknown">Não informado</option></select></label>
+     <label className="driver-tank-toggle">
+       <span className="driver-tank-copy"><strong>Tanque cheio</strong><small>Marque quando completar o tanque. Desmarcado significa abastecimento parcial.</small></span>
+       <span className={'driver-tank-status '+(form.tank_fill_status==='full'?'is-full':'')}>{form.tank_fill_status==='full'?'Cheio':'Parcial'}</span>
+       <input type="checkbox" role="switch" aria-label="Tanque cheio" checked={form.tank_fill_status==='full'}
+         onChange={e=>change('tank_fill_status',e.target.checked?'full':'partial')}/>
+     </label>
      <label>Observações<textarea rows="2" placeholder="Opcional" value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
      {editRecord&&<label>Motivo da correção *<textarea rows="2" minLength={5} required value={form.correction_reason} onChange={e=>change('correction_reason',e.target.value)} placeholder="Explique o que foi corrigido"/></label>}
      <div className="driver-photo-row">
