@@ -1408,3 +1408,23 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
     transition:none!important;
   }
 }
+
+
+/* Atalho por mês no histórico de abastecimentos */
+.fenix-fuelings-filters .fenix-fuelings-month-quick{
+  flex:1 1 170px;min-width:0;
+}
+.fenix-fuelings-filters .fenix-fuelings-month-quick select{
+  border-color:rgba(255,96,0,.52)!important;
+  background:var(--fx-surface)!important;
+  color:var(--fx-ink)!important;
+  font-weight:750;
+}
+.fenix-fuelings-filters .fenix-fuelings-month-quick select:focus-visible{
+  outline:2px solid rgba(255,96,0,.38);outline-offset:2px;
+}
+@media(max-width:720px){
+  .fenix-fuelings-filters .fenix-fuelings-month-quick{
+    flex:1 1 100%;
+  }
+}
