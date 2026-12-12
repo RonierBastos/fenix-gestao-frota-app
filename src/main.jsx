@@ -389,7 +389,7 @@ function App(){
   }
   function chooseHistoryPeriod(preset){
     if(preset==='specific'){
-      const selected=/^\\d{4}-\\d{2}$/.test(historyMonthFilter)
+      const selected=/^[0-9]{4}-[0-9]{2}$/.test(historyMonthFilter)
         ?historyMonthFilter:localMonthKey();
       chooseHistoryMonth(selected);
       return;
@@ -1159,7 +1159,7 @@ function App(){
     <section className="panel fenix-fuelings-overview" aria-label="Resumo e filtros dos abastecimentos">
       <div className="panel-heading fenix-fuelings-section-heading">
         <div><p className="eyebrow">VISÃO GERAL</p><h2>Resumo dos abastecimentos</h2>
-          <p>Filtre por veículo, combustível ou período. Use <b>Mês rápido</b> para preencher automaticamente as datas ou mantenha um intervalo personalizado.</p></div>
+          <p>Por padrão, você vê o mês atual. Mude o período, escolha um mês específico ou informe as datas para analisar toda a frota.</p></div>
         <button type="button" className="secondary" onClick={loadFuelings}>
           <FileText size={16}/> Atualizar dados
         </button>
@@ -1177,6 +1177,18 @@ function App(){
             {historyFuelTypes.map(type=><option key={type} value={type}>{type}</option>)}
           </select>
         </label>
+        <label className="fenix-fuelings-period-quick">Período
+          <select value={historyPeriodPreset} onChange={e=>chooseHistoryPeriod(e.target.value)}
+            title="Escolha o período dos abastecimentos">
+            <option value="current">Mês atual</option>
+            <option value="previous">Mês anterior</option>
+            <option value="three">Últimos 3 meses</option>
+            <option value="year">Ano atual</option>
+            <option value="all">Todo o histórico</option>
+            <option value="specific">Mês escolhido</option>
+            <option value="custom">Intervalo personalizado</option>
+          </select>
+        </label>
         <label className="fenix-fuelings-month-quick">Mês rápido
           <select value={historyMonthFilter} onChange={e=>chooseHistoryMonth(e.target.value)}
             title="Escolha um mês para preencher automaticamente a data inicial e final">
@@ -1191,15 +1203,15 @@ function App(){
         </label>
         <label>Data inicial
           <input type="date" value={historyStartDate}
-            onChange={e=>{setHistoryStartDate(e.target.value);setHistoryMonthFilter('Personalizado');}}/>
+            onChange={e=>{setHistoryStartDate(e.target.value);setHistoryMonthFilter('Personalizado');setHistoryPeriodPreset('custom');}}/>
         </label>
         <label>Data final
           <input type="date" value={historyEndDate}
-            onChange={e=>{setHistoryEndDate(e.target.value);setHistoryMonthFilter('Personalizado');}}/>
+            onChange={e=>{setHistoryEndDate(e.target.value);setHistoryMonthFilter('Personalizado');setHistoryPeriodPreset('custom');}}/>
         </label>
         <button type="button" className="secondary" onClick={()=>{
           setHistoryVehicleFilter('Todos');setHistoryFuelFilter('Todos');
-          setHistoryMonthFilter('Todos');setHistoryStartDate('');setHistoryEndDate('');
+          chooseHistoryPeriod('current');
         }}>Limpar filtros</button>
       </div>
       <div className="fenix-fuelings-kpi-grid">
@@ -1391,10 +1403,10 @@ function App(){
         <div><p className="eyebrow">LANÇAMENTOS</p><h2>Histórico detalhado</h2>
           <p>Veja o registro completo, as fotos e as opções de correção em <b>Detalhes</b>.</p>
         </div>
-        <span className="fenix-fuelings-history-count">{filteredFuelings.length} registro(s)</span>
+        <span className="fenix-fuelings-history-count">{filteredFuelings.length} registro(s) no período</span>
       </div>
       {filteredFuelings.length===0?
-        <div className="empty">Nenhum abastecimento encontrado para os filtros selecionados.</div>:
+        <div className="empty">Nenhum abastecimento neste período. Escolha outro mês, altere as datas ou selecione "Todo o histórico".</div>:
         <div className="table-wrap fenix-fuelings-table-wrap" role="region"
           aria-label="Histórico de abastecimentos - role para o lado em telas pequenas" tabIndex={0}>
           <table className="fenix-fuelings-history-table">
@@ -1404,7 +1416,7 @@ function App(){
               <th className="fenix-fuelings-number">Valor total</th>
               <th>Ações</th>
             </tr></thead>
-            <tbody>{filteredFuelings.map(f=><tr key={f.id}>
+            <tbody>{pagedFuelings.map(f=><tr key={f.id}>
               <td className="fenix-fuelings-date">
                 <strong>{new Date(fuelingTime(f)).toLocaleDateString('pt-BR')}</strong>
                 <small>{new Date(fuelingTime(f)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</small>
@@ -1430,6 +1442,18 @@ function App(){
             </tr>)}</tbody>
           </table>
         </div>}
+      {filteredFuelings.length>0&&<nav className="fenix-fuelings-pagination"
+        aria-label="Páginas do histórico de abastecimentos">
+        <span>Exibindo <b>{(visibleHistoryPage-1)*historyPageSize+1}–{Math.min(visibleHistoryPage*historyPageSize,filteredFuelings.length)}</b>
+          {' '}de <b>{filteredFuelings.length}</b> abastecimentos</span>
+        <div className="fenix-fuelings-pagination-controls">
+          <button type="button" className="secondary" disabled={visibleHistoryPage<=1}
+            onClick={()=>setHistoryPage(p=>Math.max(1,p-1))}>← Anterior</button>
+          <strong aria-live="polite">Página {visibleHistoryPage} de {historyPageCount}</strong>
+          <button type="button" className="secondary" disabled={visibleHistoryPage>=historyPageCount}
+            onClick={()=>setHistoryPage(p=>Math.min(historyPageCount,p+1))}>Próxima →</button>
+        </div>
+      </nav>}
       <p className="fenix-fuelings-table-tip">No celular, deslize a tabela para o lado. Clique em <b>Detalhes</b> para consultar posto, preço unitário, estado do tanque, observações e fotos do comprovante e hodômetro.</p>
     </section>
     </>}</section>}
