@@ -1,0 +1,63 @@
+name: Fenix - Publicar no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fenix-github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    # Publicação bloqueada até o proprietário ativá-la conscientemente.
+    if: ${{ vars.FENIX_PAGES_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v4
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependências
+        run: npm install --no-audit --no-fund
+      - name: Verificar chave publicável do Supabase
+        shell: bash
+        env:
+          SUPABASE_PUBLIC_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_PUBLIC_KEY" ]; then
+            echo "::error::Configure o secret VITE_SUPABASE_ANON_KEY com a chave publica/anon do Supabase."
+            exit 1
+          fi
+          if [[ "$SUPABASE_PUBLIC_KEY" == sb_secret_* ]]; then
+            echo "::error::NUNCA use uma chave secreta do Supabase em aplicativos Vite."
+            exit 1
+          fi
+      - name: Construir versão do GitHub Pages
+        env:
+          GITHUB_PAGES: 'true'
+          VITE_SUPABASE_URL: https://lagqcyzboczcxwhezrhp.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
+      - name: Preparar GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Enviar arquivos compilados
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
