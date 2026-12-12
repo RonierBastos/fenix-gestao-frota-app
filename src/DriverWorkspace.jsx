@@ -260,7 +260,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
             </div>;
          })}
         </div>
-        <p className="driver-year-footnote">Média ponderada por quilometragem e litros dos veículos do seu histórico, mês a mês.</p>
+        <p className="driver-year-footnote">Considera apenas os intervalos concluídos em seus abastecimentos, usando todos os registros do caminhão para calcular corretamente o consumo.</p>
        </div>:
        <div className="driver-monthly-panel">
         <header className="driver-monthly-header">
@@ -268,7 +268,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
           <div><small>DESEMPENHO DO MÊS</small><h2>{selected?.plate||'Caminhão'}</h2><p>{selected?.model||''} · {brazilMonthLabel(today)}</p></div>
         </header>
         <div className="driver-average-hero">
-          <span><Gauge size={18}/> MÉDIA DO MÊS</span>
+          <span><Gauge size={18}/> MINHA MÉDIA NO MÊS</span>
           <strong className={'is-'+averageLevel(currentFuelMetrics?.average,selected?.plate,currentFuelMetrics?.unit)}>
             {currentFuelMetrics?.average==null?'—':fmt(currentFuelMetrics.average)}
           </strong>
