@@ -1428,3 +1428,69 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
     flex:1 1 100%;
   }
 }
+
+
+/* Fênix: períodos de consulta e paginação do histórico de abastecimentos */
+.fenix-fuelings-filters .fenix-fuelings-period-quick{
+  flex:1 1 165px;min-width:0;
+}
+.fenix-fuelings-filters .fenix-fuelings-period-quick select{
+  min-height:42px;width:100%;font-weight:750;
+  border-color:rgba(255,96,0,.35)!important;
+  background:var(--fx-surface)!important;color:var(--fx-ink)!important;
+}
+.fenix-fuelings-filters .fenix-fuelings-period-quick select:focus-visible{
+  outline:2px solid rgba(255,96,0,.38);
+  outline-offset:2px;
+}
+.fenix-fuelings-pagination{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:12px;margin-top:15px;
+  border-top:1px solid var(--fx-border);padding:16px 0 5px;
+  font-size:12px;color:var(--fx-muted);line-height:1.5;
+}
+.fenix-fuelings-pagination>span b{color:var(--fx-ink);}
+.fenix-fuelings-pagination-controls{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+}
+.fenix-fuelings-pagination-controls strong{
+  font-size:12px;color:var(--fx-ink);
+  white-space:nowrap;font-weight:800;
+}
+.fenix-fuelings-pagination-controls button{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:8px 14px;min-height:38px;white-space:nowrap;
+  font-size:12px;font-weight:750;
+}
+.fenix-fuelings-pagination-controls button:disabled{
+  opacity:.45!important;cursor:not-allowed!important;
+}
+@media(max-width:900px){
+  .fenix-fuelings-filters .fenix-fuelings-period-quick{
+    flex:1 1 180px;
+  }
+}
+@media(max-width:720px){
+  .fenix-fuelings-filters .fenix-fuelings-period-quick{
+    flex:1 1 100%;
+  }
+  .fenix-fuelings-pagination{
+    flex-direction:column;align-items:stretch;
+    text-align:center;
+  }
+  .fenix-fuelings-pagination-controls{
+    justify-content:space-between;
+    gap:8px;
+  }
+  .fenix-fuelings-pagination-controls button{
+    min-height:43px;flex:0 1 auto;padding:8px 10px;
+  }
+}
+@media(max-width:380px){
+  .fenix-fuelings-pagination-controls{
+    flex-wrap:wrap;justify-content:center;
+  }
+  .fenix-fuelings-pagination-controls strong{
+    flex:1 1 100%;order:-1;
+  }
+}
