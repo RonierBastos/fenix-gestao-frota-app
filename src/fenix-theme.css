@@ -836,3 +836,61 @@ button.fenix-live-toggle:hover{filter:brightness(.95);}
   .fenix-live-alert-banner>div{min-width:calc(100% - 43px);}
   .fenix-live-alert-banner .secondary{flex:1;}
 }
+
+
+/* Fênix: caixa de entrada de alertas lidos e não lidos */
+.fenix-alert-read-toolbar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:12px;
+  padding:14px 16px;margin:0 0 20px;border:1px solid var(--fx-border);
+  border-radius:13px;background:var(--fx-surface);
+}
+.fenix-alert-read-summary{
+  display:flex;align-items:center;gap:10px;flex:1 1 240px;min-width:0;
+}
+.fenix-alert-read-summary>svg{color:var(--fx-orange);flex:0 0 18px;}
+.fenix-alert-read-summary>div{display:flex;flex-direction:column;gap:3px;}
+.fenix-alert-read-summary b{font-size:13px;color:var(--fx-ink);}
+.fenix-alert-read-summary small{font-size:11px;color:var(--fx-muted);line-height:1.4;}
+.fenix-alert-read-toolbar label{min-width:138px;font-size:12px;color:var(--fx-muted);}
+.fenix-alert-read-toolbar select{margin-top:5px;min-height:38px;font-size:13px;font-weight:700;}
+.fenix-alert-read-toolbar button.fenix-alert-mark-all{white-space:normal;text-align:center;max-width:310px;min-height:42px;font-size:12px;}
+.fenix-alert-read-pill{
+  display:inline-flex;align-items:center;justify-content:center;
+  align-self:flex-start;flex-shrink:0;
+  padding:5px 9px;border:1px solid var(--fx-border);
+  border-radius:50px;font-size:11px;font-weight:800;white-space:nowrap;
+}
+.fenix-alert-read-pill.is-unread{
+  color:var(--fx-orange);border-color:rgba(255,96,0,.34);background:rgba(255,96,0,.09);
+}
+.fenix-alert-read-pill.is-read{color:var(--fx-muted);background:var(--fx-surface-alt);}
+.fenix-alert-read{opacity:.78;}
+.fenix-alert-unread{box-shadow:inset 0 0 0 1px rgba(255,100,0,.13);}
+.fenix-alert-actions{
+  display:flex;flex:0 0 auto;flex-direction:column;align-items:stretch;gap:7px;
+  margin-left:auto;
+}
+.fenix-alert-actions>button{
+  font-size:11px;white-space:normal;line-height:1.3;
+  max-width:220px;min-height:36px;padding:8px 11px;
+}
+.fenix-alert-actions .fenix-alert-toggle-read{border-color:rgba(255,96,0,.3);}
+.fenix-alert-actions .fenix-alert-toggle-read svg{color:var(--fx-orange);flex-shrink:0;}
+.fenix-maintenance-alert-info .fenix-alert-read-pill{margin-top:0;}
+.fenix-alert-read-toolbar .fenix-alert-error button{margin-left:8px;}
+@media(max-width:760px){
+  .fenix-alert-read-toolbar{padding:13px;gap:10px;}
+  .fenix-alert-read-summary{flex-basis:100%;}
+  .fenix-alert-read-toolbar label{flex:1 1 130px;}
+  .fenix-alert-read-toolbar button.fenix-alert-mark-all{flex:2 1 180px;max-width:none;}
+  .fenix-alert-actions{width:100%;flex-direction:row;flex-wrap:wrap;margin-left:0;}
+  .fenix-alert-actions>button{max-width:none;flex:1 1 130px;}
+  .fenix-alert-item .fenix-alert-read-pill{flex:0 0 auto;}
+  .fenix-alert-item-body{flex-basis:100%;}
+}
+@media(max-width:470px){
+  .fenix-alert-tabs button>strong{font-size:9px;padding:3px 5px;}
+  .fenix-alert-read-toolbar label,
+  .fenix-alert-read-toolbar button.fenix-alert-mark-all{flex-basis:100%;}
+  .fenix-alert-actions>button{flex:1 1 100%;}
+}
