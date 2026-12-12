@@ -24,6 +24,28 @@ function currentLocalDateTime(){
   const p=n=>String(n).padStart(2,'0');
   return `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}T${p(now.getHours())}:${p(now.getMinutes())}`;
 }
+// Datas de filtros devem seguir o calendário local, sem conversão para UTC.
+function localDateKey(date){
+  const pad=n=>String(n).padStart(2,'0');
+  return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`;
+}
+function localMonthKey(date=new Date()){return localDateKey(date).slice(0,7);}
+function monthDateRange(date){
+  const year=date.getFullYear(),month=date.getMonth();
+  return {start:localDateKey(new Date(year,month,1)),
+    end:localDateKey(new Date(year,month+1,0)),month:localMonthKey(date)};
+}
+function historyPresetDates(preset){
+  const now=new Date(),year=now.getFullYear(),month=now.getMonth();
+  if(preset==='current')return monthDateRange(now);
+  if(preset==='previous')return monthDateRange(new Date(year,month-1,1));
+  if(preset==='three')return {start:localDateKey(new Date(year,month-2,1)),
+    end:localDateKey(new Date(year,month+1,0)),month:'Todos'};
+  if(preset==='year')return {start:localDateKey(new Date(year,0,1)),
+    end:localDateKey(new Date(year,11,31)),month:'Todos'};
+  if(preset==='all')return {start:'',end:'',month:'Todos'};
+  return null;
+}
 function fuelingTime(record){return record.fueling_at||record.created_at;}
 // Não inferir tanque cheio dos relatórios históricos: o sistema antigo não coletava essa informação.
 function tankStatus(record){
@@ -140,10 +162,12 @@ function App(){
   const [deletingReason,setDeletingReason]=useState('');
   const [historyVehicleFilter,setHistoryVehicleFilter]=useState('Todos');
   const [historyFuelFilter,setHistoryFuelFilter]=useState('Todos');
-  const [historyMonthFilter,setHistoryMonthFilter]=useState('Todos');
+  const [historyPeriodPreset,setHistoryPeriodPreset]=useState('current');
+  const [historyMonthFilter,setHistoryMonthFilter]=useState(()=>localMonthKey());
   const [priceAnalysisFuel,setPriceAnalysisFuel]=useState('Diesel S10');
-  const [historyStartDate,setHistoryStartDate]=useState('');
-  const [historyEndDate,setHistoryEndDate]=useState('');
+  const [historyStartDate,setHistoryStartDate]=useState(()=>monthDateRange(new Date()).start);
+  const [historyEndDate,setHistoryEndDate]=useState(()=>monthDateRange(new Date()).end);
+  const [historyPage,setHistoryPage]=useState(1);
   const [photoPreview,setPhotoPreview]=useState(null);
   const [photoLoading,setPhotoLoading]=useState(false);
   const [receiptPhoto,setReceiptPhoto]=useState(null);
@@ -340,21 +364,47 @@ function App(){
   const historyFuelTypes=useMemo(()=>[...new Set(fuelings.map(f=>f.fuel_type).filter(Boolean))]
     .sort((a,b)=>a.localeCompare(b,'pt-BR')),[fuelings]);
   // Atalho por mês: oferecer os meses existentes no histórico, do mais recente ao mais antigo.
-  const historyMonths=useMemo(()=>[...new Set(fuelings.map(f=>{
-    const date=new Date(fuelingTime(f));
-    return Number.isFinite(date.getTime())
-      ?`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`:null;
-  }).filter(Boolean))].sort().reverse(),[fuelings]);
+  const historyMonths=useMemo(()=>{
+    const now=new Date();
+    const previousMonth=localMonthKey(new Date(now.getFullYear(),now.getMonth()-1,1));
+    const values=[localMonthKey(now),previousMonth,...fuelings.map(f=>{
+      const date=new Date(fuelingTime(f));
+      return Number.isFinite(date.getTime())?localMonthKey(date):null;
+    })];
+    return [...new Set(values.filter(Boolean))].sort().reverse();
+  },[fuelings]);
   function chooseHistoryMonth(value){
     setHistoryMonthFilter(value);
-    if(value==='Todos'){setHistoryStartDate('');setHistoryEndDate('');return;}
-    if(value==='Personalizado')return;
+    if(value==='Todos'){
+      setHistoryPeriodPreset('all');
+      setHistoryStartDate('');setHistoryEndDate('');
+      return;
+    }
+    if(value==='Personalizado'){setHistoryPeriodPreset('custom');return;}
     const [year,month]=value.split('-').map(Number);
     if(!Number.isInteger(year)||!Number.isInteger(month)||month<1||month>12)return;
-    const lastDay=new Date(year,month,0).getDate();
-    setHistoryStartDate(value+'-01');
-    setHistoryEndDate(value+'-'+String(lastDay).padStart(2,'0'));
+    const dates=monthDateRange(new Date(year,month-1,1));
+    setHistoryPeriodPreset('specific');
+    setHistoryStartDate(dates.start);setHistoryEndDate(dates.end);
   }
+  function chooseHistoryPeriod(preset){
+    if(preset==='specific'){
+      const selected=/^\\d{4}-\\d{2}$/.test(historyMonthFilter)
+        ?historyMonthFilter:localMonthKey();
+      chooseHistoryMonth(selected);
+      return;
+    }
+    setHistoryPeriodPreset(preset);
+    if(preset==='custom'){setHistoryMonthFilter('Personalizado');return;}
+    const range=historyPresetDates(preset);
+    if(!range)return;
+    setHistoryMonthFilter(range.month);
+    setHistoryStartDate(range.start);setHistoryEndDate(range.end);
+  }
+  // Mudar qualquer filtro sempre volta para o início do histórico.
+  useEffect(()=>setHistoryPage(1),[
+    historyVehicleFilter,historyFuelFilter,historyStartDate,historyEndDate
+  ]);
   const filteredFuelings=useMemo(()=>fuelings.filter(f=>{
     const d=new Date(fuelingTime(f));
     const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -364,6 +414,14 @@ function App(){
     const endMatch=!historyEndDate||date<=historyEndDate;
     return vehicleMatch&&fuelMatch&&startMatch&&endMatch;
   }),[fuelings,historyVehicleFilter,historyFuelFilter,historyStartDate,historyEndDate]);
+  // Paginação é somente da lista visível. Indicadores, totais e alertas continuam
+  // calculados sobre todos os registros aplicáveis, nunca apenas uma página.
+  const historyPageSize=20;
+  const historyPageCount=Math.max(1,Math.ceil(filteredFuelings.length/historyPageSize));
+  const visibleHistoryPage=Math.min(historyPage,historyPageCount);
+  const pagedFuelings=useMemo(()=>filteredFuelings.slice(
+    (visibleHistoryPage-1)*historyPageSize,visibleHistoryPage*historyPageSize
+  ),[filteredFuelings,visibleHistoryPage]);
 
   // Alertas informativos calculados com lançamentos reais; Arla-32 não entra no km/L.
   // Um tanque parcial pode distorcer o valor aparente: isso NÃO comprova falha mecânica.
