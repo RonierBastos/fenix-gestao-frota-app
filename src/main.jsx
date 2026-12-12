@@ -461,6 +461,19 @@ function App(){
     return results.filter(r=>(historyVehicleFilter==='Todos'||r.vehicleId===historyVehicleFilter)&&r.average!==null&&Number.isFinite(r.average)&&r.intervals>0);
   },[fuelings,vehicles,historyVehicleFilter]);
 
+  // Somente apresentação: reúna as médias já calculadas por veículo.
+  // Nenhuma regra de cálculo, histórico ou quantidade é alterada.
+  const consumptionGroups=useMemo(()=>{
+    const groups=new Map();
+    for(const item of consumptionSummary){
+      if(!groups.has(item.vehicleId))groups.set(item.vehicleId,{
+        vehicleId:item.vehicleId,plate:item.plate,model:item.model,items:[]
+      });
+      groups.get(item.vehicleId).items.push(item);
+    }
+    return [...groups.values()];
+  },[consumptionSummary]);
+
  // Escuta as mudanças de outros usuários pelo Supabase. Se a conexão oscilar,
  // a verificação periódica e a volta à aba recuperam os dados sem F5.
  useEffect(()=>{
@@ -981,17 +994,138 @@ function App(){
          <button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar abastecimento'}</button>
        </div>
     </form></div>}
-    <div className="panel"><div className="panel-heading"><div><h2>Histórico de abastecimentos</h2><p>{filteredFuelings.length} registro(s) encontrados</p></div><button className="secondary" onClick={loadFuelings}>Atualizar</button></div>
-    <div className="filters" style={{flexWrap:'wrap',alignItems:'end'}}>
-      <label>Veículo<select value={historyVehicleFilter} onChange={e=>setHistoryVehicleFilter(e.target.value)}><option value="Todos">Todos os veículos</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
-      <label>Data inicial<input type="date" value={historyStartDate} onChange={e=>setHistoryStartDate(e.target.value)}/></label>
-      <label>Data final<input type="date" value={historyEndDate} onChange={e=>setHistoryEndDate(e.target.value)}/></label>
-      <button className="secondary" onClick={()=>{setHistoryVehicleFilter('Todos');setHistoryStartDate('');setHistoryEndDate('')}}>Limpar filtros</button>
-    </div>
-    <div className="stats-grid" style={{marginBottom:16}}><div className="stat-card"><div className="stat-top"><span>Total gasto no período</span><Fuel size={19}/></div><strong>{filteredFuelingTotal.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong><small>Somatório dos registros filtrados</small></div><div className="stat-card"><div className="stat-top"><span>Quantidade de abastecimentos</span><FileText size={19}/></div><strong>{filteredFuelings.length}</strong><small>Registros conforme os filtros</small></div></div>
-    <div className="panel-heading" style={{marginTop:20}}><div><h2>Médias de consumo</h2><p>Apenas no SQZ0G45, intervalos superiores a 15 km/L ficam fora da média ajustada; SRJ0J93 e KZS2C28 mantêm suas médias. Nenhum registro é excluído do histórico financeiro. Tanque cheio no sistema antigo é presumido, não comprovado.</p></div></div>
-    {consumptionSummary.length===0?<div className="empty">Ainda não há abastecimentos suficientes para apresentar médias.</div>:<div className="table-wrap"><table><thead><tr><th>VEÍCULO</th><th>TIPO</th><th>MÉDIA</th><th>TIPO DE CÁLCULO</th><th>INTERVALOS</th></tr></thead><tbody>{consumptionSummary.map((item,index)=><tr key={`${item.vehicleId}-${item.fuelType}-${index}`}><td><b>{item.plate}</b><small>{item.model}</small></td><td>{item.fuelType}</td><td>{item.average===null?'Dados insuficientes':item.kind==='arla'?`${item.average.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} L/100 km`:`${item.average.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} ${item.kind==='gnv'?'km/m³':'km/L'}`}{item.excludedIntervals>0&&item.rawAverage!==null&&<small>Sem {item.excludedIntervals} intervalo(s) suspeito(s). Bruta: {item.rawAverage.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L</small>}</td><td>{item.excludedIntervals>0?'Média ajustada (SQZ0G45: somente até 15 km/L)':item.estimated?'Estimativa histórica (tanque presumido)':'Medição por tanques confirmados'}</td><td>{item.excludedIntervals>0?`${item.intervals-item.excludedIntervals} de ${item.intervals}`:item.intervals}</td></tr>)}</tbody></table></div>}
-    {filteredFuelings.length===0?<div className="empty">Nenhum abastecimento encontrado para os filtros selecionados.</div>:<div className="table-wrap"><table><thead><tr><th>DATA/HORA</th><th>VEÍCULO</th><th>KM</th><th>COMBUSTÍVEL</th><th>QUANTIDADE</th><th>PREÇO UNIT.</th><th>VALOR</th><th>POSTO</th><th>ESTADO DO TANQUE</th><th>FOTOS</th>{isFuelingAdmin&&<th>AÇÕES</th>}</tr></thead><tbody>{filteredFuelings.map(f=><tr key={f.id}><td>{new Date(fuelingTime(f)).toLocaleString('pt-BR')}</td><td><b>{f.vehicles?.plate||vehicles.find(v=>v.id===f.vehicle_id)?.plate||'—'}</b><small>{f.vehicles?.model||''}</small></td><td>{Number(f.odometer).toLocaleString('pt-BR')} km</td><td>{f.fuel_type}</td><td>{Number(f.liters).toLocaleString('pt-BR',{maximumFractionDigits:3})} {f.fuel_type==='GNV'?'m³':'L'}</td><td title={f.unit_price==null?'Preço estimado a partir do total e da quantidade':'Preço informado no cadastro'}>{fuelingUnitPrice(f)==null?'—':fuelingUnitPrice(f).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:4})}/{f.fuel_type==='GNV'?'m³':'L'}</td><td>{Number(f.total_amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>{f.station||'—'}</td><td>{tankStatusLabel(f)}</td><td><div className="row-actions"><button type="button" className="secondary" disabled={photoLoading||!f.receipt_photo_path} onClick={()=>openFuelingPhoto(f.receipt_photo_path,'Comprovante do abastecimento')}>Comprovante</button><button type="button" className="secondary" disabled={photoLoading||!f.odometer_photo_path} onClick={()=>openFuelingPhoto(f.odometer_photo_path,'Foto do hodômetro')}>Hodômetro</button></div></td>{isFuelingAdmin&&<td><div className="row-actions fenix-fueling-actions"><button type="button" className="secondary" onClick={()=>openEditFueling(f)} aria-label={`Editar abastecimento de ${f.vehicles?.plate||'veículo'}`}><Pencil size={14}/> Editar</button><button type="button" className="secondary fenix-danger-action" onClick={()=>{setDeletingFueling(f);setDeletingReason('')}} aria-label={`Excluir abastecimento de ${f.vehicles?.plate||'veículo'}`}><Trash2 size={14}/> Excluir</button></div></td>}</tr>)}</tbody></table></div>}</div>
+    <section className="panel fenix-fuelings-overview" aria-label="Resumo e filtros dos abastecimentos">
+      <div className="panel-heading fenix-fuelings-section-heading">
+        <div><p className="eyebrow">VISÃO GERAL</p><h2>Resumo dos abastecimentos</h2>
+          <p>Selecione o veículo ou o período para consultar os resultados e o histórico.</p></div>
+        <button type="button" className="secondary" onClick={loadFuelings}>
+          <FileText size={16}/> Atualizar dados
+        </button>
+      </div>
+      <div className="filters fenix-fuelings-filters">
+        <label>Veículo
+          <select value={historyVehicleFilter} onChange={e=>setHistoryVehicleFilter(e.target.value)}>
+            <option value="Todos">Todos os veículos</option>
+            {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
+          </select>
+        </label>
+        <label>Data inicial
+          <input type="date" value={historyStartDate} onChange={e=>setHistoryStartDate(e.target.value)}/>
+        </label>
+        <label>Data final
+          <input type="date" value={historyEndDate} onChange={e=>setHistoryEndDate(e.target.value)}/>
+        </label>
+        <button type="button" className="secondary" onClick={()=>{setHistoryVehicleFilter('Todos');setHistoryStartDate('');setHistoryEndDate('')}}>Limpar filtros</button>
+      </div>
+      <div className="fenix-fuelings-kpi-grid">
+        <article className="fenix-fuelings-kpi">
+          <span className="fenix-fuelings-kpi-icon"><Fuel size={21}/></span>
+          <small>Total gasto no período</small>
+          <strong>{filteredFuelingTotal.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong>
+          <span>Somatório dos abastecimentos filtrados</span>
+        </article>
+        <article className="fenix-fuelings-kpi">
+          <span className="fenix-fuelings-kpi-icon"><FileText size={21}/></span>
+          <small>Abastecimentos</small>
+          <strong>{filteredFuelings.length.toLocaleString('pt-BR')}</strong>
+          <span>Registros no período selecionado</span>
+        </article>
+        <article className="fenix-fuelings-kpi">
+          <span className="fenix-fuelings-kpi-icon"><Truck size={21}/></span>
+          <small>Veículos abastecidos</small>
+          <strong>{new Set(filteredFuelings.map(f=>f.vehicle_id)).size}</strong>
+          <span>Caminhões com lançamentos no período</span>
+        </article>
+      </div>
+    </section>
+
+    <section className="panel fenix-fuelings-consumption" aria-label="Médias de consumo por veículo">
+      <div className="panel-heading fenix-fuelings-section-heading">
+        <div><p className="eyebrow">DESEMPENHO DA FROTA</p><h2>Médias de consumo</h2>
+          <p>Médias históricas estimadas por veículo, independentemente do filtro de datas.</p>
+        </div>
+      </div>
+      {consumptionGroups.length===0?
+        <div className="empty">Ainda não há abastecimentos suficientes para apresentar médias.</div>:
+        <div className="fenix-fuelings-average-grid">
+          {consumptionGroups.map(group=><article className="fenix-fuelings-average-card" key={group.vehicleId}>
+            <header>
+              <span className="fenix-fuelings-average-truck"><Truck size={20}/></span>
+              <div><strong>{group.plate}</strong><small>{group.model}</small></div>
+            </header>
+            <div className="fenix-fuelings-average-list">
+              {group.items.map(item=><div className="fenix-fuelings-average-line" key={item.fuelType}>
+                <div className="fenix-fuelings-average-name">
+                  <span className={'fenix-fuelings-fuel-tag '+(item.kind==='arla'?'is-arla':'')}>{item.fuelType}</span>
+                  <small>{item.excludedIntervals>0?'Média ajustada':item.estimated?'Estimativa histórica':'Tanque cheio confirmado'}</small>
+                </div>
+                <div className="fenix-fuelings-average-value">
+                  <strong>{Number(item.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong>
+                  <span>{item.kind==='arla'?'L/100 km':item.kind==='gnv'?'km/m³':'km/L'}</span>
+                </div>
+                <small className="fenix-fuelings-average-caption">
+                  {item.excludedIntervals>0
+                    ?`${item.intervals-item.excludedIntervals} de ${item.intervals} intervalos válidos · Bruta: ${Number(item.rawAverage).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L`
+                    :`${item.intervals} intervalo(s) analisado(s)`}
+                </small>
+              </div>)}
+            </div>
+          </article>)}
+        </div>}
+      <p className="fenix-fuelings-method-note">
+        <AlertTriangle size={16}/>
+        <span>As médias dos registros históricos são estimativas: o tanque cheio não era confirmado no sistema antigo.
+          Apenas no <b>SQZ0G45</b>, os intervalos acima de <b>15 km/L</b> ficam fora da média ajustada.
+          Nenhum abastecimento é removido dos custos ou do histórico.</span>
+      </p>
+    </section>
+
+    <section className="panel fenix-fuelings-history" aria-label="Histórico dos abastecimentos">
+      <div className="panel-heading fenix-fuelings-section-heading">
+        <div><p className="eyebrow">LANÇAMENTOS</p><h2>Histórico detalhado</h2>
+          <p>Veja o registro completo, as fotos e as opções de correção em <b>Detalhes</b>.</p>
+        </div>
+        <span className="fenix-fuelings-history-count">{filteredFuelings.length} registro(s)</span>
+      </div>
+      {filteredFuelings.length===0?
+        <div className="empty">Nenhum abastecimento encontrado para os filtros selecionados.</div>:
+        <div className="table-wrap fenix-fuelings-table-wrap" role="region"
+          aria-label="Histórico de abastecimentos - role para o lado em telas pequenas" tabIndex={0}>
+          <table className="fenix-fuelings-history-table">
+            <thead><tr>
+              <th>Data / hora</th><th>Veículo</th><th>KM</th><th>Combustível</th>
+              <th className="fenix-fuelings-number">Quantidade</th>
+              <th className="fenix-fuelings-number">Valor total</th>
+              <th>Ações</th>
+            </tr></thead>
+            <tbody>{filteredFuelings.map(f=><tr key={f.id}>
+              <td className="fenix-fuelings-date">
+                <strong>{new Date(fuelingTime(f)).toLocaleDateString('pt-BR')}</strong>
+                <small>{new Date(fuelingTime(f)).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</small>
+              </td>
+              <td><b>{f.vehicles?.plate||vehicles.find(v=>v.id===f.vehicle_id)?.plate||'—'}</b>
+                <small>{f.vehicles?.model||vehicles.find(v=>v.id===f.vehicle_id)?.model||''}</small></td>
+              <td className="fenix-fuelings-km">{Number(f.odometer).toLocaleString('pt-BR')} km</td>
+              <td><span className={'fenix-fuelings-fuel-tag '+(f.fuel_type==='Arla-32'?'is-arla':'')}>{f.fuel_type}</span></td>
+              <td className="fenix-fuelings-number">{Number(f.liters).toLocaleString('pt-BR',{maximumFractionDigits:3})} {f.fuel_type==='GNV'?'m³':'L'}</td>
+              <td className="fenix-fuelings-number fenix-fuelings-money">{Number(f.total_amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td>
+              <td><div className="fenix-fuelings-row-actions">
+                <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling({id:String(f.id),kind:'history'})}>
+                  <FileText size={14}/> Detalhes
+                </button>
+                {isFuelingAdmin&&<>
+                  <button type="button" className="secondary" onClick={()=>openEditFueling(f)}
+                    aria-label={`Editar abastecimento de ${f.vehicles?.plate||'veículo'}`}><Pencil size={14}/> Editar</button>
+                  <button type="button" className="secondary fenix-danger-action"
+                    onClick={()=>{setDeletingFueling(f);setDeletingReason('')}}
+                    aria-label={`Excluir abastecimento de ${f.vehicles?.plate||'veículo'}`}><Trash2 size={14}/> Excluir</button>
+                </>}
+              </div></td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      <p className="fenix-fuelings-table-tip">No celular, deslize a tabela para o lado. Clique em <b>Detalhes</b> para consultar posto, preço unitário, estado do tanque, observações e fotos do comprovante e hodômetro.</p>
+    </section>
     </>}</section>}
  {page==='Manutenção'&&<Coming title="Manutenção preventiva" desc="A estrutura do módulo será ligada ao histórico de quilometragem dos veículos." items={['Programação por km ou data','Alertas preventivos e manutenção vencida','Histórico de serviços, peças e custos']} online={onlineMode}/>}
  {page==='Relatórios'&&<Coming title="Relatórios" desc="Relatórios por período e por veículo serão habilitados após a estrutura de dados operacional." items={['Visões diária, mensal e anual','Custos de combustível e manutenção','Exportação para Excel e PDF']} online={onlineMode}/>}
@@ -1192,7 +1326,7 @@ function App(){
  {mobileNav&&<button className="scrim" aria-label="Fechar menu" onClick={()=>setMobileNav(false)}/>}
  {showForm&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowForm(false)}}><section className="modal"><div className="modal-heading"><div><p className="eyebrow">FROTA</p><h2>{editing?'Editar veículo':'Cadastrar veículo'}</h2><p className="muted">Os campos com * são obrigatórios.</p></div><button className="icon-btn" onClick={()=>setShowForm(false)}><X/></button></div><form className="vehicle-form" onSubmit={saveVehicle}><label>Placa *<input autoFocus value={form.plate} onChange={e=>setForm({...form,plate:e.target.value.toUpperCase()})} placeholder="ABC1D23" maxLength={8} required/></label><label>Modelo *<input value={form.model} onChange={e=>setForm({...form,model:e.target.value})} placeholder="Ex.: Iveco Daily" required/></label><label>Tipo de veículo<select value={form.kind} onChange={e=>setForm({...form,kind:e.target.value})}><option>Guincho leve</option><option>Guincho pesado</option><option>Carro</option><option>Moto</option><option>Outros</option></select></label><label>Combustível principal<select value={form.fuel} onChange={e=>setForm({...form,fuel:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label><label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select></label><label className="full">Observações<textarea rows="3" value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Informações úteis sobre o veículo (opcional)"/></label><div className="form-actions"><button type="button" className="secondary" onClick={()=>setShowForm(false)}>Cancelar</button><button disabled={busy} className="primary">{busy?'Salvando…':editing?'Salvar alterações':'Cadastrar veículo'}</button></div></form></section></div>}
 
- {selectedAlertFueling&&!editingFueling&&!photoPreview&&page==='Alertas'&&<div className="modal-backdrop fenix-fueling-detail-backdrop"
+ {selectedAlertFueling&&!editingFueling&&!photoPreview&&(page==='Alertas'||page==='Abastecimentos')&&<div className="modal-backdrop fenix-fueling-detail-backdrop"
    onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedAlertFueling(null)}}>
    <section className="modal fenix-fueling-detail-modal" role="dialog" aria-modal="true"
      aria-label="Detalhes do abastecimento" aria-labelledby="fenix-fueling-detail-title">
@@ -1201,7 +1335,7 @@ function App(){
          <h2 id="fenix-fueling-detail-title">{detailFueling
            ?(detailFueling.vehicles?.plate||vehicles.find(v=>v.id===detailFueling.vehicle_id)?.plate||'Veículo')+' · Abastecimento'
            :'Abastecimento não encontrado'}</h2>
-         <p className="muted">Registro específico relacionado ao alerta selecionado.</p>
+         <p className="muted">{selectedAlertFueling.kind==='history'?'Confira os dados completos, comprovantes e fotos deste abastecimento.':'Registro específico relacionado ao alerta selecionado.'}</p>
        </div>
        <button type="button" className="icon-btn" aria-label="Fechar detalhes"
          onClick={()=>setSelectedAlertFueling(null)}><X size={19}/></button>
@@ -1225,7 +1359,7 @@ function App(){
            </small>
          </div>
        </div>:<div className="fenix-fueling-detail-ok"><CheckCircle2 size={19}/>
-         <span>Com os dados atuais, o alerta deste registro não está mais ativo. O abastecimento continua no histórico.</span>
+         <span>Nenhuma divergência ativa foi identificada para este registro com os parâmetros atuais.</span>
        </div>}
        <div className="fenix-fueling-detail-grid">
          <div><small>Veículo</small><strong>{detailFueling.vehicles?.plate||
