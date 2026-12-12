@@ -150,7 +150,7 @@ function App(){
   const receiptPhotoInput=useRef(null);
   const odometerPhotoInput=useRef(null);
   const [showFuelingForm,setShowFuelingForm]=useState(false);
-  const [fuelingForm,setFuelingForm]=useState(()=>({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'unknown',notes:''}));
+  const [fuelingForm,setFuelingForm]=useState(()=>({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'partial',notes:''}));
   // Quando o motorista entra no módulo com um formulário vazio, registra aquele instante.
   useEffect(()=>{
     if(page!=='Abastecimentos'||!showFuelingForm)return;
@@ -675,7 +675,7 @@ function App(){
       const {data,error}=await supabase.from('fuelings').insert(payload).select('*, vehicles(plate, model)').single();
       if(error) throw new Error(`Erro ao salvar abastecimento: ${error.message}`);
       setFuelings(old=>[data,...old].sort((a,b)=>new Date(fuelingTime(b))-new Date(fuelingTime(a))));
-      setFuelingForm({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'unknown',notes:''});
+      setFuelingForm({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'partial',notes:''});
       setReceiptPhoto(null); setOdometerPhoto(null);
       if(receiptPhotoInput.current)receiptPhotoInput.current.value='';
       if(odometerPhotoInput.current)odometerPhotoInput.current.value='';
@@ -1051,6 +1051,20 @@ function App(){
     {!onlineMode||!session ? <div className="notice"><div className="notice-icon"><AlertTriangle size={19}/></div><div><b>É necessário estar conectado ao banco online</b><p>Entre na conta e confirme a conexão com o Supabase para registrar abastecimentos compartilhados.</p></div></div> : <>
     {vehicles.length===0?<div className="panel"><p>Cadastre primeiro um veículo para registrar abastecimentos.</p></div>:showFuelingForm&&<div className="panel fenix-new-fueling-panel" id="fenix-new-fueling-form"><div className="panel-heading"><div><h2>Novo abastecimento</h2><p>Preencha os dados conforme o comprovante.</p></div></div>
     <form className="vehicle-form" onSubmit={saveFueling}>
+      <label className="full fenix-tank-full-toggle">
+        <span className="fenix-tank-full-copy">
+          <b>Tanque cheio</b>
+          <small>Marque somente se o motorista completou o tanque. Desmarcado = abastecimento parcial.</small>
+        </span>
+        <span className={'fenix-tank-full-state '+(fuelingForm.tank_fill_status==='full'?'is-full':'')}>
+          {fuelingForm.tank_fill_status==='full'?'Cheio':'Parcial'}
+        </span>
+        <input type="checkbox" role="switch" aria-label="Tanque cheio"
+          checked={fuelingForm.tank_fill_status==='full'}
+          onChange={e=>setFuelingForm(previous=>({
+            ...previous,tank_fill_status:e.target.checked?'full':'partial',full_tank:e.target.checked
+          }))}/>
+      </label>
       <label>Veículo *<select required value={fuelingForm.vehicle_id} onChange={e=>setFuelingForm({...fuelingForm,vehicle_id:e.target.value})}><option value="">Selecione um veículo</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
       <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={fuelingForm.odometer} onChange={e=>setFuelingForm({...fuelingForm,odometer:e.target.value})} placeholder="Ex.: 85420"/></label>
       <label>Combustível *<select required value={fuelingForm.fuel_type} onChange={e=>setFuelingForm({...fuelingForm,fuel_type:e.target.value})}><option>Diesel S500</option><option>Diesel S10</option><option>Arla-32</option><option>Gasolina</option><option>Etanol</option><option>GNV</option></select></label>
@@ -1062,7 +1076,6 @@ function App(){
       <label>Comprovante do abastecimento *<input ref={receiptPhotoInput} type="file" accept="image/*" capture="environment" required onChange={e=>setReceiptPhoto(e.target.files?.[0]||null)}/><small>Foto obrigatória · câmera ou galeria · máximo 5 MB</small>{receiptPhoto&&<small>Selecionado: {receiptPhoto.name}</small>}</label>
       <label>Foto do hodômetro *<input ref={odometerPhotoInput} type="file" accept="image/*" capture="environment" required onChange={e=>setOdometerPhoto(e.target.files?.[0]||null)}/><small>Foto obrigatória · câmera ou galeria · máximo 5 MB</small>{odometerPhoto&&<small>Selecionado: {odometerPhoto.name}</small>}</label>
       <label className="full">Observações<textarea rows="2" value={fuelingForm.notes} onChange={e=>setFuelingForm({...fuelingForm,notes:e.target.value})} placeholder="Opcional"/></label>
-      <label className="full">Estado do tanque <select value={fuelingForm.tank_fill_status} onChange={e=>setFuelingForm({...fuelingForm,tank_fill_status:e.target.value,full_tank:e.target.value==='full'})}><option value="unknown">Não informado</option><option value="full">Cheio (confirmado)</option><option value="partial">Parcial (confirmado)</option></select><small>Selecione completo somente quando houver confirmação. O sistema antigo não registrava esta informação.</small></label>
       <div className="form-actions">
          <button type="button" className="secondary" disabled={busy} onClick={()=>setShowFuelingForm(false)}>Fechar formulário</button>
          <button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar abastecimento'}</button>
