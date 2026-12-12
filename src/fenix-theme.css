@@ -998,3 +998,162 @@ button.fenix-edit-current-photo{margin-top:8px;min-height:36px;font-size:11px;al
   .fenix-fuelings-heading>button{width:100%;min-height:46px;}
   .fenix-new-fueling-panel{padding:14px!important;}
 }
+
+
+/* FÊNIX V7 — leitura clara de médias e histórico de abastecimentos */
+.fenix-fuelings-overview,
+.fenix-fuelings-consumption,
+.fenix-fuelings-history{margin-bottom:18px;padding:clamp(16px,1.7vw,24px)!important;}
+.fenix-fuelings-section-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+  margin-bottom:18px;
+}
+.fenix-fuelings-section-heading .eyebrow{
+  margin:0 0 5px;color:var(--fx-orange)!important;font-size:10px;
+}
+.fenix-fuelings-section-heading h2{font-size:clamp(17px,1.5vw,21px);line-height:1.25;}
+.fenix-fuelings-section-heading p{margin-top:6px!important;font-size:12px;line-height:1.5;}
+.fenix-fuelings-section-heading>button{flex-shrink:0;white-space:nowrap;}
+.fenix-fuelings-filters{
+  display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;
+  padding:14px;border:1px solid var(--fx-border);
+  border-radius:12px;background:var(--fx-surface-alt);
+  margin-bottom:16px;
+}
+.fenix-fuelings-filters label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:12px;flex:0 1 185px;}
+.fenix-fuelings-filters label:first-child{flex:0 1 235px;}
+.fenix-fuelings-filters select,.fenix-fuelings-filters input{
+  width:100%;min-height:42px;max-width:100%;
+  color:var(--fx-ink)!important;
+  background:var(--fx-input)!important;
+}
+.fenix-fuelings-filters>button{min-height:42px;white-space:nowrap;}
+.fenix-fuelings-kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.fenix-fuelings-kpi{
+  display:flex;flex-direction:column;position:relative;gap:8px;min-width:0;
+  padding:20px;border:1px solid var(--fx-border);
+  border-radius:13px;background:var(--fx-surface-alt);
+}
+.fenix-fuelings-kpi-icon{
+  display:grid;place-items:center;align-self:flex-end;
+  width:35px;height:35px;border-radius:10px;
+  color:var(--fx-orange);background:rgba(255,96,0,.1);
+}
+.fenix-fuelings-kpi>small{font-size:12px;color:var(--fx-muted);font-weight:700;line-height:1.3;margin-top:-28px;padding-right:41px;}
+.fenix-fuelings-kpi>strong{
+  font-size:clamp(24px,2.4vw,32px);font-weight:850;
+  line-height:1.2;letter-spacing:-.025em;
+  color:var(--fx-ink);overflow-wrap:anywhere;
+}
+.fenix-fuelings-kpi>span:last-child{color:var(--fx-muted);font-size:11px;line-height:1.45;}
+.fenix-fuelings-average-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;}
+.fenix-fuelings-average-card{
+  display:flex;flex-direction:column;min-width:0;
+  border:1px solid var(--fx-border);border-radius:14px;
+  background:var(--fx-surface-alt);overflow:hidden;
+}
+.fenix-fuelings-average-card>header{
+  display:flex;align-items:center;gap:10px;min-height:75px;padding:15px 16px;
+  border-bottom:1px solid var(--fx-border);
+}
+.fenix-fuelings-average-truck{
+  display:grid;place-items:center;flex:0 0 37px;
+  width:37px;height:37px;border-radius:11px;
+  background:rgba(255,96,0,.1);color:var(--fx-orange);
+}
+.fenix-fuelings-average-card>header>div{display:flex;flex-direction:column;min-width:0;gap:4px;}
+.fenix-fuelings-average-card>header strong{font-size:15px;letter-spacing:.025em;color:var(--fx-ink);}
+.fenix-fuelings-average-card>header small{font-size:11px;color:var(--fx-muted);overflow-wrap:anywhere;}
+.fenix-fuelings-average-list{padding:2px 16px 10px;display:flex;flex-direction:column;flex:1;}
+.fenix-fuelings-average-line{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  flex-wrap:wrap;gap:8px 10px;padding:13px 0;
+}
+.fenix-fuelings-average-line+ .fenix-fuelings-average-line{border-top:1px solid var(--fx-border);}
+.fenix-fuelings-average-name{
+  display:flex;flex:1 1 105px;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;
+}
+.fenix-fuelings-average-name>small{color:var(--fx-muted);font-size:10px;line-height:1.35;}
+.fenix-fuelings-fuel-tag{
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,96,0,.09);color:var(--fx-orange);
+  padding:6px 9px;border-radius:7px;font-size:11px;font-weight:850;
+  white-space:nowrap;border:1px solid rgba(255,96,0,.16);
+}
+.fenix-fuelings-fuel-tag.is-arla{
+  background:rgba(51,132,215,.09);color:#428dda;border-color:rgba(70,150,230,.2);
+}
+.fenix-fuelings-average-value{text-align:right;display:flex;align-items:baseline;gap:4px;white-space:nowrap;}
+.fenix-fuelings-average-value strong{
+  color:var(--fx-ink);font-size:clamp(22px,2vw,28px);letter-spacing:-.02em;font-weight:850;
+}
+.fenix-fuelings-average-value span{font-size:11px;color:var(--fx-muted);}
+.fenix-fuelings-average-caption{flex:1 1 100%;font-size:10px;line-height:1.5;color:var(--fx-muted);}
+.fenix-fuelings-method-note{
+  display:flex;align-items:flex-start;gap:9px;
+  margin:16px 0 0;padding:12px 14px;
+  font-size:11px;line-height:1.6;color:var(--fx-muted);
+  border:1px solid var(--fx-border);background:var(--fx-surface-alt);border-radius:10px;
+}
+.fenix-fuelings-method-note svg{color:var(--fx-orange);flex:0 0 16px;margin-top:1px;}
+.fenix-fuelings-method-note b{color:var(--fx-ink);}
+.fenix-fuelings-history-count{
+  display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;
+  padding:9px 13px;border:1px solid var(--fx-border);border-radius:999px;
+  background:var(--fx-surface-alt);font-weight:800;color:var(--fx-ink);font-size:12px;
+}
+.fenix-fuelings-history .fenix-fuelings-table-wrap{overflow-x:auto;max-width:100%;border-radius:12px;}
+.fenix-fuelings-history-table{width:100%;border-collapse:collapse;min-width:990px;}
+.fenix-fuelings-history-table th{
+  font-size:10px!important;letter-spacing:.06em;font-weight:850!important;
+  padding:13px 12px!important;text-align:left;white-space:nowrap;text-transform:uppercase;
+}
+.fenix-fuelings-history-table td{
+  font-size:12px!important;padding:14px 12px!important;line-height:1.45;
+  vertical-align:middle;white-space:nowrap;
+}
+.fenix-fuelings-history-table td b{font-weight:800;color:var(--fx-ink);}
+.fenix-fuelings-history-table td small{display:block;margin-top:3px;font-size:10px;}
+.fenix-fuelings-history-table .fenix-fuelings-date strong{font-size:12px;display:block;}
+.fenix-fuelings-history-table .fenix-fuelings-date small{font-size:11px;}
+.fenix-fuelings-history-table .fenix-fuelings-km{font-weight:650;}
+.fenix-fuelings-history-table .fenix-fuelings-money{font-weight:850;color:var(--fx-ink)!important;}
+.fenix-fuelings-history-table .fenix-fuelings-number{text-align:right;white-space:nowrap;}
+.fenix-fuelings-history-table tbody tr{transition:background-color .15s;}
+.fenix-fuelings-row-actions{display:flex;align-items:center;gap:5px;justify-content:flex-start;}
+.fenix-fuelings-row-actions button{
+  display:inline-flex;align-items:center;gap:5px;min-height:34px;
+  padding:7px 9px;font-size:11px;white-space:nowrap;
+}
+.fenix-fuelings-row-actions .fenix-danger-action{
+  color:#e4645b!important;border-color:rgba(228,100,91,.25)!important;
+}
+.fenix-fuelings-row-actions .fenix-danger-action:hover{background:rgba(228,100,91,.08)!important;}
+.fenix-fuelings-table-tip{font-size:11px;line-height:1.5;color:var(--fx-muted);margin:12px 0 0;}
+.fenix-fuelings-table-tip b{color:var(--fx-ink);}
+@media(max-width:1080px){
+  .fenix-fuelings-average-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .fenix-fuelings-filters label{flex:1 1 170px;}
+  .fenix-fuelings-filters label:first-child{flex:2 1 220px;}
+}
+@media(max-width:720px){
+  .fenix-fuelings-overview,.fenix-fuelings-consumption,.fenix-fuelings-history{padding:15px!important;}
+  .fenix-fuelings-section-heading{align-items:flex-start;flex-wrap:wrap;}
+  .fenix-fuelings-section-heading>button{width:100%;}
+  .fenix-fuelings-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .fenix-fuelings-kpi{padding:14px;gap:8px;}
+  .fenix-fuelings-kpi>small{padding-right:0;margin-top:0;}
+  .fenix-fuelings-kpi-icon{align-self:flex-start;width:30px;height:30px;}
+  .fenix-fuelings-kpi>strong{font-size:23px;}
+  .fenix-fuelings-kpi:nth-child(3){grid-column:1/-1;}
+  .fenix-fuelings-average-grid{grid-template-columns:1fr;}
+  .fenix-fuelings-history-count{margin-top:0;}
+}
+@media(max-width:480px){
+  .fenix-fuelings-kpi-grid{grid-template-columns:1fr;}
+  .fenix-fuelings-kpi:nth-child(3){grid-column:auto;}
+  .fenix-fuelings-kpi{min-height:110px;}
+  .fenix-fuelings-filters{padding:10px;gap:9px;}
+  .fenix-fuelings-filters label,.fenix-fuelings-filters label:first-child{flex-basis:100%;}
+  .fenix-fuelings-filters>button{width:100%;}
+}
