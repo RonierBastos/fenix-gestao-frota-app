@@ -142,13 +142,16 @@ function App(){
   const [odometerPhoto,setOdometerPhoto]=useState(null);
   const receiptPhotoInput=useRef(null);
   const odometerPhotoInput=useRef(null);
+  const [showFuelingForm,setShowFuelingForm]=useState(false);
   const [fuelingForm,setFuelingForm]=useState(()=>({vehicle_id:'',odometer:'',liters:'',unit_price:'',total_amount:'',fueling_at:currentLocalDateTime(),fuel_type:'Diesel S500',station:'',full_tank:false,tank_fill_status:'unknown',notes:''}));
   // Quando o motorista entra no módulo com um formulário vazio, registra aquele instante.
   useEffect(()=>{
-    if(page!=='Abastecimentos')return;
+    if(page!=='Abastecimentos'||!showFuelingForm)return;
     setFuelingForm(previous=>previous.vehicle_id||previous.odometer||previous.liters||previous.unit_price||previous.total_amount
       ? previous : {...previous,fueling_at:currentLocalDateTime()});
-  },[page]);
+  },[page,showFuelingForm]);
+  // Ao voltar à seção, mostrar diretamente o histórico; um rascunho não enviado continua preservado.
+  useEffect(()=>{if(page!=='Abastecimentos')setShowFuelingForm(false)},[page]);
   function changeFuelQuantity(quantity){
     setFuelingForm(previous=>{
       const total=totalFromQuantityAndPrice(quantity,previous.unit_price);
@@ -589,6 +592,7 @@ function App(){
       setReceiptPhoto(null); setOdometerPhoto(null);
       if(receiptPhotoInput.current)receiptPhotoInput.current.value='';
       if(odometerPhotoInput.current)odometerPhotoInput.current.value='';
+      setShowFuelingForm(false);
       notify('Abastecimento e as duas fotos foram salvos no Supabase.');
     } catch(error){
       if(uploadedPaths.length){const {error:cleanupError}=await supabase.storage.from('abastecimentos').remove(uploadedPaths);if(cleanupError)console.error('Não foi possível limpar fotos após falha:',cleanupError.message)}
@@ -944,9 +948,21 @@ function App(){
  </section>}
  {page==='Veículos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CADASTRO DA FROTA</p><h1>Veículos</h1><p className="muted">Cadastre e consulte a frota. O KM atual é preenchido automaticamente pelo último abastecimento.</p></div><button className="primary" onClick={openNew}><Plus size={17}/> Novo veículo</button></div><div className="panel"><div className="filters"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por placa, modelo ou tipo…"/></div><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>Todos</option><option>Em operação</option><option>Manutenção próxima</option><option>Em manutenção</option><option>Inativo</option></select><span className="result-count">{filtered.length} veículo(s)</span></div><VehicleTable vehicles={filtered} currentKmByVehicle={currentKmByVehicle} onEdit={openEdit} onDelete={deleteVehicle}/>{filtered.length===0&&<div className="empty">Nenhum veículo corresponde à busca.</div>}</div></section>}
  {page==='Equipe'&&<Coming title="Equipe e permissões" desc="A área de equipe está preparada para os perfis de administrador, motorista e mecânico." items={['Administrador: acesso completo à operação','Motorista: registrar abastecimentos e consultar seus veículos','Mecânico: atualizar ordens e serviços de manutenção']} online={onlineMode}/>}
- {page==='Abastecimentos'&&<section className="content"><div className="page-heading"><div><p className="eyebrow">CONTROLE DE COMBUSTÍVEL</p><h1>Abastecimentos</h1><p className="muted">Registre abastecimentos e consulte o histórico salvo no Supabase.</p></div></div>
+ {page==='Abastecimentos'&&<section className="content">
+   <div className="page-heading fenix-fuelings-heading">
+     <div><p className="eyebrow">CONTROLE DE COMBUSTÍVEL</p><h1>Abastecimentos</h1>
+       <p className="muted">Consulte o histórico da frota ou abra o formulário para registrar um novo abastecimento.</p>
+     </div>
+     {onlineMode&&session&&<button type="button" className={showFuelingForm?'secondary':'primary'}
+       disabled={busy||vehicles.length===0} aria-expanded={showFuelingForm}
+       aria-controls="fenix-new-fueling-form"
+       onClick={()=>setShowFuelingForm(open=>!open)}>
+       {showFuelingForm?<X size={17}/>:<Plus size={17}/>}
+       {showFuelingForm?'Fechar formulário':'Novo abastecimento'}
+     </button>}
+   </div>
     {!onlineMode||!session ? <div className="notice"><div className="notice-icon"><AlertTriangle size={19}/></div><div><b>É necessário estar conectado ao banco online</b><p>Entre na conta e confirme a conexão com o Supabase para registrar abastecimentos compartilhados.</p></div></div> : <>
-    {vehicles.length===0?<div className="panel"><p>Cadastre primeiro um veículo para registrar abastecimentos.</p></div>:<div className="panel"><div className="panel-heading"><div><h2>Novo abastecimento</h2><p>Preencha os dados conforme o comprovante.</p></div></div>
+    {vehicles.length===0?<div className="panel"><p>Cadastre primeiro um veículo para registrar abastecimentos.</p></div>:showFuelingForm&&<div className="panel fenix-new-fueling-panel" id="fenix-new-fueling-form"><div className="panel-heading"><div><h2>Novo abastecimento</h2><p>Preencha os dados conforme o comprovante.</p></div></div>
     <form className="vehicle-form" onSubmit={saveFueling}>
       <label>Veículo *<select required value={fuelingForm.vehicle_id} onChange={e=>setFuelingForm({...fuelingForm,vehicle_id:e.target.value})}><option value="">Selecione um veículo</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
       <label>Quilometragem (km) *<input type="number" min="0" step="1" required value={fuelingForm.odometer} onChange={e=>setFuelingForm({...fuelingForm,odometer:e.target.value})} placeholder="Ex.: 85420"/></label>
@@ -960,7 +976,10 @@ function App(){
       <label>Foto do hodômetro *<input ref={odometerPhotoInput} type="file" accept="image/*" capture="environment" required onChange={e=>setOdometerPhoto(e.target.files?.[0]||null)}/><small>Foto obrigatória · câmera ou galeria · máximo 5 MB</small>{odometerPhoto&&<small>Selecionado: {odometerPhoto.name}</small>}</label>
       <label className="full">Observações<textarea rows="2" value={fuelingForm.notes} onChange={e=>setFuelingForm({...fuelingForm,notes:e.target.value})} placeholder="Opcional"/></label>
       <label className="full">Estado do tanque <select value={fuelingForm.tank_fill_status} onChange={e=>setFuelingForm({...fuelingForm,tank_fill_status:e.target.value,full_tank:e.target.value==='full'})}><option value="unknown">Não informado</option><option value="full">Cheio (confirmado)</option><option value="partial">Parcial (confirmado)</option></select><small>Selecione completo somente quando houver confirmação. O sistema antigo não registrava esta informação.</small></label>
-      <div className="form-actions"><button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar abastecimento'}</button></div>
+      <div className="form-actions">
+         <button type="button" className="secondary" disabled={busy} onClick={()=>setShowFuelingForm(false)}>Fechar formulário</button>
+         <button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar abastecimento'}</button>
+       </div>
     </form></div>}
     <div className="panel"><div className="panel-heading"><div><h2>Histórico de abastecimentos</h2><p>{filteredFuelings.length} registro(s) encontrados</p></div><button className="secondary" onClick={loadFuelings}>Atualizar</button></div>
     <div className="filters" style={{flexWrap:'wrap',alignItems:'end'}}>
