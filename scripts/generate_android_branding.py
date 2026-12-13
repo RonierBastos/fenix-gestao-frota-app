@@ -20,10 +20,11 @@ def logo_pixels(size):
 def make_canvas(size, use_safe_zone=False):
     background = Image.new("RGBA", (size, size), "white")
     # Ícone adaptativo: o símbolo precisa ficar dentro da zona segura de 66/108.
-    fraction = 0.50 if use_safe_zone else 0.72
+    fraction = 0.595 if use_safe_zone else 0.84
     symbol = logo_pixels(size * 3)
     symbol.thumbnail((round(size * fraction), round(size * fraction)), Image.Resampling.LANCZOS)
-    x, y = (size - symbol.width) // 2, (size - symbol.height) // 2
+    x = (size - symbol.width) // 2
+    y = (size - symbol.height) // 2 - round(size * 0.012)  # correção óptica para centralizar o círculo
     background.alpha_composite(symbol, (x, y))
     return background
 
