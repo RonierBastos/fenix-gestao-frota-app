@@ -34,3 +34,35 @@
 @media(max-width:900px){.fenix-report-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.fenix-report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){.fenix-report-filter{grid-template-columns:1fr}.fenix-report-metrics{grid-template-columns:1fr 1fr;gap:8px}.fenix-report-metrics article{min-height:110px;padding:12px}.fenix-report-metrics article strong{font-size:17px}.fenix-report-section{padding:13px}.fenix-report-section-head{align-items:flex-start}.fenix-report-header-actions{width:100%}}
 @media print{.sidebar,.topbar,.fenix-report-header-actions,.fenix-report-filter,.fenix-report-section-head button,.fenix-report-tabs,.fenix-report-more{display:none!important}.app-shell,.main-shell,.content,.fenix-report{background:#fff!important;color:#111!important}.fenix-report{display:block}.fenix-report .panel,.fenix-report-metrics article{break-inside:avoid;background:#fff!important;color:#111!important;border-color:#ccc!important}.fenix-report-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}.fenix-report .table-wrap{overflow:visible}.fenix-report table{white-space:normal;font-size:10px}.fenix-report table th,.fenix-report table td{padding:6px}.fenix-report-section{margin-bottom:15px}.fenix-report-notes{color:#333!important}}
+
+/* Gráficos de despesas e médias de consumo */
+.fenix-report-filter{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.fenix-report-charts{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
+.fenix-report-graph{padding:20px;min-width:0;overflow:hidden}
+.fenix-report-graph h2{font-size:17px;margin:0 0 6px}
+.fenix-report-graph>p{font-size:12px;margin:0 0 15px;line-height:1.5}
+.fenix-report-chart-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--fx-muted);margin-bottom:14px}
+.fenix-report-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.fenix-report-chart-legend i{width:10px;height:10px;border-radius:3px}
+.fenix-report-columns{display:flex;gap:9px;overflow-x:auto;align-items:end;min-height:215px;padding:10px 0 0}
+.fenix-report-column{flex:1 0 36px;min-width:36px;display:flex;flex-direction:column;align-items:center;gap:9px}
+.fenix-report-column small{font-size:10px;color:var(--fx-muted);text-transform:capitalize;white-space:nowrap}
+.fenix-report-stacked{width:min(100%,42px);display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;border-radius:5px 5px 0 0;background:rgba(130,130,130,.07)}
+.fenix-report-stacked>div{width:100%;flex-shrink:0;min-height:0}
+.fenix-report-chart-legend .fuel,.fenix-report-stacked .fuel,.fenix-report-bar-track .fuel{background:#fb7626}
+.fenix-report-chart-legend .arla,.fenix-report-stacked .arla,.fenix-report-bar-track .arla{background:#58a5df}
+.fenix-report-chart-legend .maintenance,.fenix-report-stacked .maintenance,.fenix-report-bar-track .maintenance{background:#7c8ed9}
+.fenix-report-bar-track .labor{background:#9f7ed5}
+.fenix-report-bar-track .consumption{background:#24a787}
+.fenix-report-cost-bars{display:grid;gap:18px;margin-top:22px}
+.fenix-report-cost-row{display:grid;gap:8px}
+.fenix-report-cost-row>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:15px;font-size:12px}
+.fenix-report-cost-row b{font-weight:750;color:var(--fx-ink)}
+.fenix-report-cost-row span{color:var(--fx-muted);white-space:nowrap}
+.fenix-report-bar-track{height:12px;border-radius:99px;background:var(--fx-border);overflow:hidden}
+.fenix-report-bar-track>i{display:block;height:100%;border-radius:99px;transition:width .3s ease}
+.fenix-report-consumption{grid-column:1/-1}
+.fenix-report-consumption .fenix-report-cost-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px 22px}
+@media(max-width:930px){.fenix-report-charts{grid-template-columns:1fr}}
+@media(max-width:500px){.fenix-report-graph{padding:14px}.fenix-report-column{flex:1 0 38px}.fenix-report-cost-row>div:first-child{font-size:11px}}
+@media print{.fenix-report-charts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.fenix-report-graph{padding:12px}.fenix-report-stacked,.fenix-report-bar-track{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
