@@ -181,6 +181,134 @@ function maintenanceAlertKey(vehicle){
   const phase=vehicle.status==='Manutenção próxima'?'upcoming':'in-progress';
   return 'maintenance:'+String(vehicle.id)+':'+phase;
 }
+
+function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
+ const [catalog,setCatalog]=useState([]),[records,setRecords]=useState([]),[due,setDue]=useState([]);
+ const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState('');
+ const [catalogOpen,setCatalogOpen]=useState(false),[newItemName,setNewItemName]=useState('');
+ const [formOpen,setFormOpen]=useState(false),[selectedVehicle,setSelectedVehicle]=useState('all');
+ const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+ const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',next_due_km:'',next_due_date:'',cost:'',notes:''});
+ const [form,setForm]=useState({vehicle_id:'',performed_on:localToday(),odometer:'',workshop:'',notes:'',items:[blankLine()]});
+ async function refresh(){
+  if(!client)return;
+  setLoading(true);setError('');
+  const [c,r,d]=await Promise.all([
+   client.from('fenix_maintenance_items').select('id,name,description,active').order('name'),
+   client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,notes,created_at,fenix_maintenance_record_items(id,item_id,next_due_km,next_due_date,cost,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
+   client.rpc('fenix_maintenance_due_summary')
+  ]);
+  setLoading(false);
+  if(c.error||r.error||d.error){setError(c.error?.message||r.error?.message||d.error?.message);return}
+  setCatalog(c.data||[]);setRecords(r.data||[]);setDue(d.data||[]);
+ }
+ useEffect(()=>{refresh()},[client]);
+ const named=id=>catalog.find(x=>x.id===id)?.name||'Item';
+ const vehicleNamed=id=>vehicles.find(x=>x.id===id)?.plate||'Caminhão';
+ const shown=due.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
+ const showRecords=records.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
+ const counts={overdue:shown.filter(x=>x.status==='overdue').length,upcoming:shown.filter(x=>x.status==='upcoming').length,ok:shown.filter(x=>x.status==='ok').length};
+ function updateLine(key,field,value){setForm(f=>({...f,items:f.items.map(x=>x.key===key?{...x,[field]:value}:x)}))}
+ async function saveCatalog(e){
+  e.preventDefault();if(!admin||saving)return;
+  setSaving(true);setError('');
+  const {error:err}=await client.rpc('fenix_maintenance_create_catalog_item',{p_name:newItemName.trim(),p_description:null});
+  setSaving(false);
+  if(err){setError(err.message);return}
+  setNewItemName('');setCatalogOpen(false);notify('Item cadastrado.');await refresh();
+ }
+ async function saveRecord(e){
+  e.preventDefault();if(saving||!form.vehicle_id)return;
+  const odometer=Number(form.odometer);
+  if(!Number.isSafeInteger(odometer)||odometer<0){setError('Informe quilometragem válida.');return}
+  if(form.items.some(x=>!x.item_id||!Number.isSafeInteger(Number(x.next_due_km))||Number(x.next_due_km)<=odometer)){
+   setError('Selecione cada item e indique sua próxima troca em km, maior que o km do serviço.');return;
+  }
+  if(new Set(form.items.map(x=>x.item_id)).size!==form.items.length){setError('Um mesmo item não pode aparecer duas vezes no mesmo registro.');return}
+  setSaving(true);setError('');
+  const {error:err}=await client.rpc('fenix_maintenance_save_record',{
+   p_vehicle_id:form.vehicle_id,p_performed_on:form.performed_on,p_odometer:odometer,
+   p_workshop:form.workshop||null,p_notes:form.notes||null,
+   p_items:form.items.map(x=>({item_id:x.item_id,next_due_km:Number(x.next_due_km),
+    next_due_date:x.next_due_date||null,cost:x.cost===''?null:Number(x.cost),notes:x.notes||null}))
+  });
+  setSaving(false);
+  if(err){setError(err.message);return}
+  setFormOpen(false);notify('Manutenção registrada. As previsões deste item foram atualizadas automaticamente.');await refresh();
+ }
+ function openRecord(){
+  const vehicle=selectedVehicle==='all'?'':selectedVehicle;
+  setForm({vehicle_id:vehicle,performed_on:localToday(),odometer:String(vehicles.find(x=>x.id===vehicle)?.odometer||''),
+   workshop:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
+ }
+ const statusLabel={overdue:'Vencida',upcoming:'Próxima',ok:'Em dia'};
+ return <section className="content fenix-maintenance-page">
+   <div className="page-heading">
+    <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Manutenções</h1>
+     <p className="muted">Uma manutenção por serviço, vários itens e prazos independentes por km ou data.</p></div>
+    <div className="fenix-maint-actions">
+      {admin&&<button type="button" className="secondary" onClick={()=>{setCatalogOpen(v=>!v);setFormOpen(false)}}>{catalogOpen?'Fechar itens':'Cadastrar item'}</button>}
+      {(admin||manager)&&<button type="button" className="primary" onClick={openRecord}><Plus size={16}/> Nova manutenção</button>}
+    </div>
+   </div>
+   {error&&<div className="fenix-alert-error" role="alert">{error}</div>}
+   {catalogOpen&&admin&&<div className="panel fenix-maint-catalog">
+    <h2>Catálogo de serviços</h2><p className="muted">Somente o administrador cria os itens disponíveis para registro.</p>
+    <form onSubmit={saveCatalog} className="fenix-maint-inline"><input required minLength={2} maxLength={100} placeholder="Ex.: Troca de óleo do motor" value={newItemName} onChange={e=>setNewItemName(e.target.value)}/>
+    <button className="primary" disabled={saving||!newItemName.trim()}>Adicionar item</button></form>
+    <div className="fenix-maint-tags">{catalog.map(x=><span key={x.id}>{x.name}</span>)}</div>
+   </div>}
+   {formOpen&&<div className="panel fenix-maint-form-panel">
+     <div className="fenix-maint-head"><h2>Registrar manutenção realizada</h2><button type="button" className="secondary" onClick={()=>setFormOpen(false)}>Fechar</button></div>
+     <form onSubmit={saveRecord}>
+      <div className="fenix-maint-grid">
+       <label>Caminhão *<select required value={form.vehicle_id} onChange={e=>setForm(f=>({...f,vehicle_id:e.target.value,odometer:String(vehicles.find(v=>v.id===e.target.value)?.odometer||'')}))}><option value="">Selecione</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
+       <label>Data do serviço *<input type="date" required value={form.performed_on} onChange={e=>setForm(f=>({...f,performed_on:e.target.value}))}/></label>
+       <label>Hodômetro no serviço *<input type="number" min="0" step="1" required value={form.odometer} onChange={e=>setForm(f=>({...f,odometer:e.target.value}))}/></label>
+       <label>Oficina / responsável<input value={form.workshop} maxLength={150} onChange={e=>setForm(f=>({...f,workshop:e.target.value}))}/></label>
+      </div>
+      <h3>Itens realizados</h3>
+      <p className="muted">Cada item tem seu próprio km da próxima troca. A data é opcional; o primeiro limite atingido gera o aviso.</p>
+      {form.items.map((line,index)=><div className="fenix-maint-line" key={line.key}>
+       <label>Item {index+1} *<select required value={line.item_id} onChange={e=>updateLine(line.key,'item_id',e.target.value)}><option value="">Selecione</option>{catalog.filter(c=>c.active).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+       <label>Próxima troca (km) *<input type="number" step="1" min="1" required value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/></label>
+       <label>Próxima troca (data) · opcional<input type="date" value={line.next_due_date} onChange={e=>updateLine(line.key,'next_due_date',e.target.value)}/></label>
+       <label>Custo (R$) · opcional<input type="number" min="0" step="0.01" value={line.cost} onChange={e=>updateLine(line.key,'cost',e.target.value)}/></label>
+       <label className="fenix-maint-line-note">Observação do item<input value={line.notes} onChange={e=>updateLine(line.key,'notes',e.target.value)}/></label>
+       {form.items.length>1&&<button type="button" className="secondary" onClick={()=>setForm(f=>({...f,items:f.items.filter(x=>x.key!==line.key)}))}>Remover</button>}
+      </div>)}
+      <button type="button" className="secondary" onClick={()=>setForm(f=>({...f,items:[...f.items,blankLine()]}))}><Plus size={15}/> Adicionar outro item</button>
+      <label className="fenix-maint-notes">Observações gerais<textarea rows={3} value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))}/></label>
+      <div className="fenix-maint-submit"><button type="button" className="secondary" onClick={()=>setFormOpen(false)}>Cancelar</button><button className="primary" disabled={saving||catalog.length===0}>{saving?'Salvando…':'Registrar manutenção'}</button></div>
+     </form>
+   </div>}
+   <div className="fenix-maint-stats">
+    <article className="panel"><small>Vencidas</small><strong className="is-overdue">{counts.overdue}</strong></article>
+    <article className="panel"><small>Próximas</small><strong className="is-upcoming">{counts.upcoming}</strong></article>
+    <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
+   </div>
+   <div className="panel">
+    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">Apenas a manutenção mais recente de cada item em cada caminhão determina o próximo alerta.</p></div>
+     <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}><option value="all">Todos os caminhões</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select>
+    </div>
+    {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
+    <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{shown.map(x=><tr key={x.record_id+'-'+x.item_id}>
+      <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
+      <td>{Number(x.next_due_km).toLocaleString('pt-BR')} km <small>{Number(x.remaining_km).toLocaleString('pt-BR')} km restantes</small></td>
+      <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}</td>
+      <td><span className={'fenix-maint-status '+x.status}>{statusLabel[x.status]}</span></td>
+     </tr>)}</tbody></table></div>}
+   </div>
+   <div className="panel">
+    <h2>Histórico de serviços</h2><p className="muted">Registros anteriores permanecem arquivados mesmo após uma nova troca do mesmo item.</p>
+    {showRecords.length===0?<p className="muted">Nenhum serviço registrado.</p>:<div className="fenix-maint-history">{showRecords.map(r=><article key={r.id}>
+      <div><strong>{vehicleNamed(r.vehicle_id)}</strong><span>{new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR')} · {Number(r.odometer).toLocaleString('pt-BR')} km</span></div>
+      <p>{(r.fenix_maintenance_record_items||[]).map(ri=>named(ri.item_id)+' → '+Number(ri.next_due_km).toLocaleString('pt-BR')+' km'+(ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'')).join(' · ')}</p>
+      {r.workshop&&<small>Responsável: {r.workshop}</small>}
+     </article>)}</div>}
+   </div>
+ </section>;
+}
 function App(){
  const [theme,setTheme]=useState(()=>{
    try{return localStorage.getItem('fenix_theme')==='dark'?'dark':'light'}catch{return 'light'}
@@ -1782,7 +1910,7 @@ function App(){
       </p>
     </section>
     </>}</section>}
- {page==='Manutenção'&&<Coming title="Manutenção preventiva" desc="A estrutura do módulo será ligada ao histórico de quilometragem dos veículos." items={['Programação por km ou data','Alertas preventivos e manutenção vencida','Histórico de serviços, peças e custos']} online={onlineMode}/>}
+ {page==='Manutenção'&&<MaintenanceWorkspace client={supabase} vehicles={vehicles} admin={isFuelingAdmin} manager={isManager} notify={notify}/>}
  {page==='Relatórios'&&<Coming title="Relatórios" desc="Relatórios por período e por veículo serão habilitados após a estrutura de dados operacional." items={['Visões diária, mensal e anual','Custos de combustível e manutenção','Exportação para Excel e PDF']} online={onlineMode}/>}
  
  {page==='Alertas'&&<section className="content fenix-alert-center">
