@@ -63,6 +63,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const [uploadingAvatar,setUploadingAvatar]=useState(false),[accountNotice,setAccountNotice]=useState('');
  const [newPassword,setNewPassword]=useState(''),[repeatPassword,setRepeatPassword]=useState(''),[changingPassword,setChangingPassword]=useState(false);
  const [readAlerts,setReadAlerts]=useState(new Set()),[alertsLoaded,setAlertsLoaded]=useState(false),[alertsSaving,setAlertsSaving]=useState(false),[alertError,setAlertError]=useState('');
+ const [persistentCases,setPersistentCases]=useState([]),[caseFilter,setCaseFilter]=useState('ativos');
  const [whatsappOptIn,setWhatsappOptIn]=useState(false),[whatsappSaving,setWhatsappSaving]=useState(false),[whatsappError,setWhatsappError]=useState('');
  const alertsEnabled=profile?.permissions?.receive_fuel_alerts===true;
  const canEditOnce=profile?.permissions?.edit_fueling_once===true;
@@ -169,36 +170,30 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
 
  const driverAlerts=useMemo(()=>{
    if(!alertsEnabled)return [];
-   const now=Date.now(),cutoff=now-45*24*60*60*1000;
-   const byVehicle=new Map(thresholds.map(x=>[x.vehicle_id,x]));
-   const byId=new Map(fuelings.map(x=>[String(x.id),x]));
-   const result=[];
-   for(const metric of metrics.per_record||[]){
-     const rec=byId.get(String(metric.id));
-     if(!rec||!['Diesel S500','Diesel S10','Gasolina','Etanol'].includes(rec.fuel_type))continue;
-     const date=Date.parse(recordTime(rec));
-     if(!Number.isFinite(date)||date<cutoff||date>now+86400000)continue;
-     const setting=byVehicle.get(rec.vehicle_id);
-     const vehicle=vehicles.find(v=>v.id===rec.vehicle_id);
-     const defaults=fuelLimits[String(vehicle?.plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'')]||[4,15];
-     const min=Number(setting?.min_km_l??defaults[0]),max=Number(setting?.max_km_l??defaults[1]);
-     const avg=Number(metric.average);
-     if(!Number.isFinite(avg)||avg<=0||!Number.isFinite(min)||!Number.isFinite(max))continue;
-     const critical=avg<min||avg>max;
-     const nearBand=Math.min(min*.15,(max-min)/4);
-     const caution=!critical&&(avg<=min+nearBand||avg>=max-nearBand);
-     if(!critical&&!caution)continue;
-     result.push({
-       key:'consumption:'+rec.id+':'+(critical?'critical':'warning'),
-       severity:critical?'critical':'warning',date,plate:vehicle?.plate||rec.vehicles?.plate||'Veículo',
-       title:critical?'Consumo fora do limite':'Consumo próximo do limite',
-       detail:fmt(avg)+' km/L · faixa esperada '+fmt(min)+'–'+fmt(max)+' km/L',
-       description:'Confira os dados do abastecimento e o hodômetro. Consumo aparente não comprova erro ou falha mecânica.'
-     });
-   }
-   return result.sort((a,b)=>b.date-a.date).slice(0,40);
- },[alertsEnabled,metrics,thresholds,vehicles,fuelings]);
- const unreadAlerts=alertsLoaded?driverAlerts.filter(a=>!readAlerts.has(a.key)).length:0;
+   return persistentCases.map(c=>{
+     const vehicle=vehicles.find(v=>v.id===c.vehicle_id);
+     const fueling=fuelings.find(f=>String(f.id)===String(c.fueling_id));
+     const thresholdsForVehicle=thresholds.find(t=>t.vehicle_id===c.vehicle_id);
+     return {
+      key:'case:'+c.id,caseId:c.id,status:c.status,
+      severity:c.severity,date:Date.parse(c.first_detected_at),
+      resolvedAt:c.resolved_at,plate:vehicle?.plate||fueling?.vehicles?.plate||'Veículo',
+      title:c.title,detail:c.observed_average==null?'Conferir quilometragem':fmt(c.observed_average)+' km/L',
+      description:c.status==='resolved'?(c.resolution_reason||'Ocorrência normalizada após correção.'):c.description,
+      limit:thresholdsForVehicle
+     };
+   }).sort((a,b)=>b.date-a.date);
+ },[alertsEnabled,persistentCases,vehicles,fuelings,thresholds]);
+ const activeAlerts=driverAlerts.filter(a=>a.status!=='resolved');
+ const visibleAlerts=driverAlerts.filter(a=>caseFilter==='todos'||(caseFilter==='resolvidos'?a.status==='resolved':a.status!=='resolved'));
+ const unreadAlerts=alertsLoaded?activeAlerts.filter(a=>!readAlerts.has(a.key)).length:0;
+ async function fetchPersistentCases(){
+   if(!alertsEnabled||!client)return;
+   const {data,error}=await client.from('fenix_fuel_alert_cases').select('*').order('first_detected_at',{ascending:false}).limit(250);
+   if(error)setAlertError('Falha ao consultar histórico de alertas: '+error.message);
+   else{setAlertError('');setPersistentCases(data||[])}
+ }
+ useEffect(()=>{if(alertsEnabled)fetchPersistentCases();else setPersistentCases([])},[alertsEnabled,client,session?.user?.id,fuelings]);
  useEffect(()=>{
    if(!client||!session?.user?.id)return;
    let cancelled=false;setAlertsLoaded(false);setAlertError('');
@@ -395,19 +390,26 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     </section>}
     {tab==='alerts'&&<section className="driver-alert-page">
        <div className="driver-alert-heading"><div><h2>Alertas de abastecimento</h2><p>Ocorrências recentes dos seus próprios registros.</p></div>
-         <button type="button" onClick={reload} aria-label="Atualizar alertas" className="driver-alert-refresh"><RefreshCw size={18}/></button>
+         <button type="button" onClick={async()=>{await reload();await fetchPersistentCases()}} aria-label="Atualizar alertas" className="driver-alert-refresh"><RefreshCw size={18}/></button>
        </div>
+       {alertsEnabled&&<div className="driver-alert-filters">
+        <button type="button" className={caseFilter==='ativos'?'selected':''} onClick={()=>setCaseFilter('ativos')}>Pendentes ({activeAlerts.length})</button>
+        <button type="button" className={caseFilter==='resolvidos'?'selected':''} onClick={()=>setCaseFilter('resolvidos')}>Resolvidos ({driverAlerts.filter(a=>a.status==='resolved').length})</button>
+        <button type="button" className={caseFilter==='todos'?'selected':''} onClick={()=>setCaseFilter('todos')}>Todos</button>
+       </div>}
        {!alertsEnabled?<p>Os alertas estão desativados para sua conta.</p>:
        !alertsLoaded?<p>Carregando alertas…</p>:
-       driverAlerts.length===0?<div className="driver-empty"><Bell size={27}/><strong>Nenhum alerta recente</strong><p>Novos alertas aparecerão aqui quando houver consumo fora dos limites.</p></div>:
-       <div className="driver-alert-list">{driverAlerts.map(a=><article key={a.key} className={'driver-alert-item '+a.severity+(readAlerts.has(a.key)?' is-read':'')}>
-         <div className="driver-alert-item-top"><ShieldAlert size={19}/><strong>{a.title}</strong>{!readAlerts.has(a.key)&&<em>Novo</em>}</div>
+       visibleAlerts.length===0?<div className="driver-empty"><Bell size={27}/><strong>Nenhum alerta nesta categoria</strong><p>Os alertas resolvidos permanecem no histórico para consulta.</p></div>:
+       <div className="driver-alert-list">{visibleAlerts.map(a=><article key={a.key} className={'driver-alert-item '+a.severity+(readAlerts.has(a.key)?' is-read':'')+(a.status==='resolved'?' is-resolved':'')}>
+         <div className="driver-alert-item-top"><ShieldAlert size={19}/><strong>{a.title}</strong>
+          <span className={'driver-alert-case-pill '+a.status}>{a.status==='resolved'?'Resolvido':a.status==='in_review'?'Em análise':'Pendente'}</span>
+          {a.status!=='resolved'&&!readAlerts.has(a.key)&&<em>Novo</em>}</div>
          <small>{a.plate} · {new Date(a.date).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'})}</small>
-         <b>{a.detail}</b><p>{a.description}</p>
+         <b>{a.detail}</b><p>{a.description}</p>{a.resolvedAt&&<small>Resolvido em {new Date(a.resolvedAt).toLocaleString('pt-BR')}</small>}
          <button type="button" disabled={alertsSaving} onClick={()=>setAlertRead(a.key,!readAlerts.has(a.key))}>{readAlerts.has(a.key)?'Marcar como não lido':'Marcar como lido'}</button>
        </article>)}</div>}
        {alertError&&<div role="alert" className="driver-flash is-error">{alertError}</div>}
-       <p className="driver-alert-note">Somente registros dos últimos 45 dias. A leitura é individual e não altera os abastecimentos.</p>
+       <p className="driver-alert-note">Histórico preservado mesmo após correções. O status muda automaticamente quando a ocorrência desaparece. Marcar como lido não significa resolver.</p>
      </section>}
     {tab==='account'&&<section className="driver-account">
       <div className="driver-account-avatar">{profilePhotoUrl?<img src={profilePhotoUrl} alt="Minha foto de perfil"/>:<UserRound size={30}/>}</div>
