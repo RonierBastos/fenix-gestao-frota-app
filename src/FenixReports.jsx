@@ -20,6 +20,8 @@ const fuelName=v=>/arla/i.test(String(v||''))?'ARLA 32':String(v||'Combustível'
 const arla=v=>/arla/i.test(String(v||''));
 const filled=f=>['full','assumed_full'].includes(f.tank_fill_status)||(f.tank_fill_status==null&&f.full_tank===true);
 const confirmed=f=>f.tank_fill_status==='full'||(f.tank_fill_status==null&&f.full_tank===true);
+const presumed=f=>f.tank_fill_status==='assumed_full';
+const isTankFull=(f,estimated)=>confirmed(f)||(estimated&&presumed(f));
 const sortByDate=(a,b)=>new Date(a.fueling_at||a.created_at)-new Date(b.fueling_at||b.created_at)||numeric(a.odometer)-numeric(b.odometer);
 const csvValue=value=>{
  const raw=String(value??'');
@@ -44,18 +46,20 @@ async function fetchAll(makeQuery){
  }
  throw new Error('O período possui mais de 30 mil registros. Selecione um intervalo menor.');
 }
-function safeFuelAverage(fuels,plate){
- // Média somente nos intervalos entre abastecimentos com tanque cheio CONFIRMADO.
- // Somar litros dos abastecimentos intermediários; ARLA não participa.
+function safeFuelAverage(fuels,plate,start,end,estimated=false){
+ // Inclui o abastecimento cheio imediatamente anterior ao período, se existir.
+ // Só contabiliza intervalos que se encerram dentro do período selecionado.
  const entries=fuels.filter(f=>!arla(f.fuel_type)).slice().sort(sortByDate);
  let previous=null,intermediateLiters=0,validLiters=0,km=0,intervals=0,excluded=0;
  const normalized=String(plate||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
  for(const f of entries){
-  if(confirmed(f)){
+  const day=localDay(f.fueling_at||f.created_at);
+  if(day>end)break;
+  if(isTankFull(f,estimated)){
    if(previous){
     const distance=numeric(f.odometer)-numeric(previous.odometer);
     const qty=intermediateLiters+numeric(f.liters);
-    if(distance>0&&qty>0){
+    if(distance>0&&qty>0&&day>=start){
      const average=distance/qty;
      const disallowed=Boolean(f.exclude_from_adjusted_average)||
       (normalized==='SQZ0G45'&&average>15);
@@ -68,9 +72,9 @@ function safeFuelAverage(fuels,plate){
    intermediateLiters+=numeric(f.liters);
   }
  }
- return {average:intervals&&validLiters>0?km/validLiters:null,km,liters:validLiters,intervals,excluded};
+ return {average:intervals&&validLiters>0?km/validLiters:null,km,liters:validLiters,intervals,excluded,estimated};
 }
-function makeReport(fuelings,maintenance,vehicles){
+function makeReport(fuelings,maintenance,vehicles,fuelingHistory,start,end){
  const byVehicle=vehicles.map(vehicle=>{
   const fuel=fuelings.filter(f=>f.vehicle_id===vehicle.id);
   const services=maintenance.filter(r=>r.vehicle_id===vehicle.id);
@@ -84,15 +88,20 @@ function makeReport(fuelings,maintenance,vehicles){
    arlaCost:additive.reduce((sum,f)=>sum+numeric(f.total_amount),0),
    fuelLiters:regularFuel.reduce((sum,f)=>sum+numeric(f.liters),0),
    arlaLiters:additive.reduce((sum,f)=>sum+numeric(f.liters),0),
-   avg:safeFuelAverage(fuel,vehicle.plate),kmDifference:difference};
+   avg:safeFuelAverage(fuelingHistory.filter(f=>f.vehicle_id===vehicle.id),vehicle.plate,start,end),
+   avgEstimated:safeFuelAverage(fuelingHistory.filter(f=>f.vehicle_id===vehicle.id),vehicle.plate,start,end,true),
+   kmDifference:difference};
  });
  return byVehicle;
 }
 export default function FenixReports({client,vehicles,allowed=true}){
  const [month,setMonth]=useState(currentMonth);
+ const [mode,setMode]=useState('month');
+ const [year,setYear]=useState(()=>String(new Date().getFullYear()));
  const [period,setPeriod]=useState(()=>monthRange(currentMonth()));
+ const annualRange=y=>({start:y+'-01-01',end:y+'-12-31'});
  const [vehicleId,setVehicleId]=useState('all');
- const [fuelings,setFuelings]=useState([]),[maintenance,setMaintenance]=useState([]);
+ const [fuelings,setFuelings]=useState([]),[maintenance,setMaintenance]=useState([]),[fuelingHistory,setFuelingHistory]=useState([]);
  const [loading,setLoading]=useState(false),[error,setError]=useState(''),[lastLoaded,setLastLoaded]=useState(null);
  const [refreshKey,setRefreshKey]=useState(0),[details,setDetails]=useState('maintenance');
  const [limit,setLimit]=useState(20);
@@ -101,11 +110,10 @@ export default function FenixReports({client,vehicles,allowed=true}){
   if(!period.start||!period.end||period.start>period.end){setError('Informe um período válido.');return}
   setLoading(true);setError('');
   try{
-   const [f,m]=await Promise.all([
+   const [history,m]=await Promise.all([
     fetchAll(()=>client.from('fuelings')
      .select('id,vehicle_id,odometer,liters,total_amount,fuel_type,full_tank,tank_fill_status,exclude_from_adjusted_average,fueling_at,created_at,station')
      .is('deleted_at',null)
-     .gte('fueling_at',period.start+'T00:00:00-03:00')
      .lte('fueling_at',period.end+'T23:59:59.999-03:00')
      .order('fueling_at',{ascending:false}).order('id')),
     fetchAll(()=>client.from('fenix_maintenance_records')
@@ -113,13 +121,17 @@ export default function FenixReports({client,vehicles,allowed=true}){
      .gte('performed_on',period.start).lte('performed_on',period.end)
      .order('performed_on',{ascending:false}).order('id'))
    ]);
-   setFuelings(f);setMaintenance(m);setLastLoaded(new Date());
+   const f=history.filter(item=>{
+    const day=localDay(item.fueling_at||item.created_at);
+    return day>=period.start&&day<=period.end;
+   });
+   setFuelings(f);setFuelingHistory(history);setMaintenance(m);setLastLoaded(new Date());
   }catch(err){setError('Não foi possível carregar os relatórios: '+(err?.message||'erro desconhecido'))}
   finally{setLoading(false)}
  },[client,allowed,period.start,period.end,refreshKey]);
  useEffect(()=>{load()},[load]);
  useEffect(()=>{setLimit(20)},[vehicleId,details,period.start,period.end]);
- const all=useMemo(()=>makeReport(fuelings,maintenance,vehicles),[fuelings,maintenance,vehicles]);
+ const all=useMemo(()=>makeReport(fuelings,maintenance,vehicles,fuelingHistory,period.start,period.end),[fuelings,maintenance,vehicles,fuelingHistory,period.start,period.end]);
  const selected=useMemo(()=>all.filter(r=>vehicleId==='all'||r.vehicle.id===vehicleId),[all,vehicleId]);
  const sum=key=>selected.reduce((total,r)=>total+numeric(r[key]),0);
  const costFuel=sum('fuelCost'),costArla=sum('arlaCost'),parts=sum('partCosts'),labor=sum('labor');
@@ -132,12 +144,34 @@ export default function FenixReports({client,vehicles,allowed=true}){
  const averages=selected.filter(r=>r.avg.intervals>0);
  const weightedLiters=averages.reduce((acc,r)=>acc+r.avg.liters,0);
  const weightedKm=averages.reduce((acc,r)=>acc+r.avg.km,0);
- const avg=weightedLiters?weightedKm/weightedLiters:null;
+ const confirmedAverage=weightedLiters?weightedKm/weightedLiters:null;
+ const estimatedTotals=selected.reduce((acc,r)=>({km:acc.km+r.avgEstimated.km,liters:acc.liters+r.avgEstimated.liters,intervals:acc.intervals+r.avgEstimated.intervals}),{km:0,liters:0,intervals:0});
+ const avg=confirmedAverage??(estimatedTotals.liters?estimatedTotals.km/estimatedTotals.liters:null);
+ const isEstimated=confirmedAverage==null&&avg!=null;
+ const perTruckAverage=r=>r.avg.average??r.avgEstimated.average;
+ const monthly=useMemo(()=>{
+  const keys=[];
+  const start=new Date(period.start+'T12:00:00'),end=new Date(period.end+'T12:00:00');
+  if(Number.isNaN(start.getTime())||Number.isNaN(end.getTime()))return [];
+  const pointer=new Date(start.getFullYear(),start.getMonth(),1);
+  for(let index=0;pointer<=end&&index<36;index++,pointer.setMonth(pointer.getMonth()+1)){
+   const key=pointer.getFullYear()+'-'+String(pointer.getMonth()+1).padStart(2,'0');
+   const rows=allFuel.filter(f=>f.date.startsWith(key));
+   const arlaRows=allArla.filter(f=>f.date.startsWith(key));
+   const maintRows=allMaintenance.filter(f=>f.date.startsWith(key));
+   keys.push({key,label:pointer.toLocaleDateString('pt-BR',{month:'short',year:mode==='year'?undefined:'numeric'}),
+    fuel:rows.reduce((x,f)=>x+numeric(f.total_amount),0),
+    arla:arlaRows.reduce((x,f)=>x+numeric(f.total_amount),0),
+    maintenance:maintRows.reduce((x,m)=>x+m.partCost+numeric(m.labor_cost),0)});
+  }
+  return keys;
+ },[allFuel,allArla,allMaintenance,period.start,period.end,mode]);
+ const chartMax=Math.max(1,...monthly.map(m=>m.fuel+m.arla+m.maintenance));
  const exportSummary=()=>downloadCsv('fenix-resumo-'+period.start+'-'+period.end+'.csv',[
   ['Placa','Modelo','Abastecimentos','Litros combustível','Combustível (R$)','ARLA (L)','ARLA (R$)','Manutenções','Peças (R$)','Mão de obra (R$)','Total (R$)','Consumo km/L','Intervalos válidos'],
   ...selected.map(r=>[r.vehicle.plate,r.vehicle.model,r.regularFuel.length,r.fuelLiters.toFixed(2),r.fuelCost.toFixed(2),
    r.arlaLiters.toFixed(2),r.arlaCost.toFixed(2),r.services.length,r.partCosts.toFixed(2),r.labor.toFixed(2),
-   (r.fuelCost+r.arlaCost+r.partCosts+r.labor).toFixed(2),r.avg.average?.toFixed(2)||'',r.avg.intervals])
+   (r.fuelCost+r.arlaCost+r.partCosts+r.labor).toFixed(2),perTruckAverage(r)?.toFixed(2)||'',r.avg.intervals||r.avgEstimated.intervals])
  ]);
  const exportDetails=()=>downloadCsv('fenix-lancamentos-'+period.start+'-'+period.end+'.csv',[
   ['Data','Caminhão','Tipo','Descrição','Hodômetro','Litros','Peças (R$)','Mão de obra (R$)','Total (R$)'],
@@ -147,6 +181,7 @@ export default function FenixReports({client,vehicles,allowed=true}){
     row.odometer,numeric(row.liters).toFixed(2),'','',numeric(row.total_amount).toFixed(2)])
  ]);
  const exportPrint=()=>window.print();
+ const displayAverage=r=>perTruckAverage(r)==null?'—':number(perTruckAverage(r),2)+(r.avg.average==null?'*':'');
  if(!allowed)return <section className="content"><p>Você não possui permissão para consultar os relatórios.</p></section>;
  return <section className="content fenix-report">
   <div className="page-heading fenix-report-heading"><div><p className="eyebrow">ANÁLISE OPERACIONAL</p><h1>Relatórios da frota</h1>
@@ -157,11 +192,23 @@ export default function FenixReports({client,vehicles,allowed=true}){
    </div>
   </div>
   <div className="panel fenix-report-filter">
-   <label>Mês de referência<input type="month" value={month} onChange={e=>{
+   <label>Visualização<select value={mode} onChange={e=>{
+    const next=e.target.value;setMode(next);
+    if(next==='month')setPeriod(monthRange(month));
+    if(next==='year')setPeriod(annualRange(year));
+   }}>
+    <option value="month">Mensal</option><option value="year">Ano inteiro</option><option value="custom">Período personalizado</option>
+   </select></label>
+   {mode==='month'&&<label>Mês de referência<input type="month" value={month} onChange={e=>{
     setMonth(e.target.value);if(e.target.value)setPeriod(monthRange(e.target.value));
-   }}/></label>
-   <label>Data inicial<input type="date" value={period.start} onChange={e=>setPeriod(p=>({...p,start:e.target.value}))}/></label>
-   <label>Data final<input type="date" value={period.end} onChange={e=>setPeriod(p=>({...p,end:e.target.value}))}/></label>
+   }}/></label>}
+   {mode==='year'&&<label>Ano de referência<select value={year} onChange={e=>{
+    setYear(e.target.value);setPeriod(annualRange(e.target.value));
+   }}>{Array.from({length:8},(_,i)=>String(new Date().getFullYear()+1-i)).map(y=><option key={y} value={y}>{y}</option>)}</select></label>}
+   {mode==='custom'&&<>
+    <label>Data inicial<input type="date" value={period.start} onChange={e=>setPeriod(p=>({...p,start:e.target.value}))}/></label>
+    <label>Data final<input type="date" value={period.end} onChange={e=>setPeriod(p=>({...p,end:e.target.value}))}/></label>
+   </>}
    <label>Caminhão<select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
     <option value="all">Toda a frota</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} · {v.model}</option>)}
    </select></label>
@@ -176,7 +223,28 @@ export default function FenixReports({client,vehicles,allowed=true}){
    <article><small>Combustível</small><strong>{money(costFuel)}</strong><span>{number(sum('fuelLiters'),2)} L · {allFuel.length} registros</span></article>
    <article><small>ARLA 32</small><strong>{money(costArla)}</strong><span>{number(sum('arlaLiters'),2)} L · {allArla.length} registros</span></article>
    <article><small>Manutenções</small><strong>{money(parts+labor)}</strong><span>{allMaintenance.length} serviços · peças {money(parts)} · mão de obra {money(labor)}</span></article>
-   <article><small>Consumo médio válido</small><strong>{avg==null?'—':number(avg,2)+' km/L'}</strong><span>{averages.reduce((x,r)=>x+r.avg.intervals,0)} intervalos entre tanques cheios confirmados</span></article>
+   <article><small>{isEstimated?'Consumo médio estimado':'Consumo médio confirmado'}</small><strong>{avg==null?'—':number(avg,2)+' km/L'}</strong><span>{isEstimated?'Baseado em tanques cheios presumidos do histórico · '+estimatedTotals.intervals+' intervalos':avg==null?'Sem intervalos entre tanques cheios disponíveis':averages.reduce((x,r)=>x+r.avg.intervals,0)+' intervalos confirmados'}</span></article>
+  </div>
+  <div className="fenix-report-charts">
+   <section className="panel fenix-report-graph"><h2>Evolução mensal das despesas</h2><p className="muted">Combustível, ARLA e manutenção no período selecionado.</p>
+    <div className="fenix-report-chart-legend"><span><i className="fuel"/> Combustível</span><span><i className="arla"/> ARLA</span><span><i className="maintenance"/> Manutenção</span></div>
+    <div className="fenix-report-columns">{monthly.map(m=><div className="fenix-report-column" key={m.key} title={m.label+' · '+money(m.fuel+m.arla+m.maintenance)}>
+     <div className="fenix-report-stacked" style={{height:'180px'}}>
+      <div className="maintenance" style={{height:(m.maintenance/chartMax*100)+'%'}}/>
+      <div className="arla" style={{height:(m.arla/chartMax*100)+'%'}}/>
+      <div className="fuel" style={{height:(m.fuel/chartMax*100)+'%'}}/>
+     </div><small>{m.label}</small></div>)}</div>
+   </section>
+   <section className="panel fenix-report-graph"><h2>Distribuição dos custos</h2><p className="muted">Participação de cada categoria no total de despesas.</p>
+    <div className="fenix-report-cost-bars">{[['Combustível',costFuel,'fuel'],['ARLA 32',costArla,'arla'],['Peças',parts,'maintenance'],['Mão de obra',labor,'labor']].map(([label,value,color])=>
+     <div className="fenix-report-cost-row" key={label}><div><b>{label}</b><span>{money(value)} · {total?number(value/total*100,1):'0'}%</span></div>
+      <div className="fenix-report-bar-track"><i className={color} style={{width:(total?value/total*100:0)+'%'}}/></div></div>)}</div>
+   </section>
+   <section className="panel fenix-report-graph fenix-report-consumption"><h2>Consumo médio por caminhão</h2><p className="muted">Médias em km/L, confirmadas ou estimadas com base nos tanques presumidos.</p>
+    <div className="fenix-report-cost-bars">{selected.map(r=>{const value=perTruckAverage(r),max=Math.max(1,...selected.map(x=>perTruckAverage(x)||0));
+     return <div className="fenix-report-cost-row" key={r.vehicle.id}><div><b>{r.vehicle.plate}</b><span>{value==null?'Sem dados':number(value,2)+' km/L'+(r.avg.average==null?' *':'')}</span></div>
+      <div className="fenix-report-bar-track"><i className="consumption" style={{width:((value||0)/max*100)+'%'}}/></div></div>})}</div>
+   </section>
   </div>
   <div className="panel fenix-report-section">
    <div className="fenix-report-section-head"><div><h2>Resultado por caminhão</h2><p className="muted">Comparativo de despesas e consumo por veículo no período selecionado.</p></div>
@@ -185,7 +253,7 @@ export default function FenixReports({client,vehicles,allowed=true}){
    <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>COMBUSTÍVEL</th><th>ARLA</th><th>PEÇAS</th><th>MÃO DE OBRA</th><th>TOTAL</th><th>MÉDIA km/L</th></tr></thead>
     <tbody>{selected.map(r=><tr key={r.vehicle.id}><td><b>{r.vehicle.plate}</b><small>{r.vehicle.model}</small></td><td>{money(r.fuelCost)}<small>{number(r.fuelLiters,2)} L</small></td><td>{money(r.arlaCost)}</td>
      <td>{money(r.partCosts)}</td><td>{money(r.labor)}</td><td><b>{money(r.fuelCost+r.arlaCost+r.partCosts+r.labor)}</b></td>
-     <td>{r.avg.average==null?'—':number(r.avg.average,2)}<small>{r.avg.intervals} intervalos válidos</small></td></tr>)}
+     <td>{displayAverage(r)}<small>{r.avg.intervals?r.avg.intervals+' confirmados':r.avgEstimated.intervals?r.avgEstimated.intervals+' estimados':'Sem dados suficientes'}</small></td></tr>)}
      {!selected.length&&<tr><td colSpan={7}>Nenhum caminhão disponível.</td></tr>}
     </tbody></table></div>
   </div>
@@ -208,6 +276,6 @@ export default function FenixReports({client,vehicles,allowed=true}){
    {(details==='maintenance'?allMaintenance:details==='arla'?allArla:allFuel).length>limit&&
     <button type="button" className="secondary fenix-report-more" onClick={()=>setLimit(n=>n+20)}>Mostrar mais 20 lançamentos</button>}
   </div>
-  <p className="muted fenix-report-notes"><BarChart3 size={15}/> O consumo médio considera apenas intervalos completos entre abastecimentos com tanque cheio confirmado, somando os litros intermediários. ARLA não entra no cálculo. Intervalos assinalados como excluídos não participam; no SQZ0G45, médias superiores a 15 km/L também são descartadas. A média não deve ser confundida com a variação de hodômetro no período. Valores exibidos são despesas registradas, não faturamento nem lucro.</p>
+  <p className="muted fenix-report-notes"><BarChart3 size={15}/> A média usa intervalos completos de abastecimento, incluindo o tanque cheio anterior ao período; litros intermediários entram na conta e ARLA fica de fora. Quando não há intervalos confirmados, a média marcada com * é estimada a partir dos registros históricos de tanques cheios presumidos, e pode variar da média auditada. Valores são despesas registradas, não faturamento ou lucro.</p>
  </section>;
 }
