@@ -376,7 +376,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    workshop:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
  }
  const sideLabel={none:'',left:'Esquerdo',right:'Direito'};
- const statusLabel={overdue:'Vencida',upcoming_1000:'Faltam até 1.000 km',upcoming_2000:'Faltam até 2.000 km / 30 dias',ok:'Em dia'};
+ const statusLabel={overdue:'Vencida',upcoming_1000:'Segundo aviso',upcoming_2000:'Primeiro aviso',ok:'Em dia'};
  return <section className="content fenix-maintenance-page">
    <div className="page-heading">
     <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Manutenções</h1>
@@ -388,7 +388,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    </div>
    {error&&<div className="fenix-alert-error" role="alert">{error}</div>}
    {catalogOpen&&admin&&<div className="panel fenix-maint-catalog">
-    <h2>Catálogo de serviços</h2><p className="muted">Somente o administrador pode cadastrar, editar ou excluir itens. A exclusão desativa o item para novos registros, sem apagar manutenções ou alertas já programados.</p>
+    <h2>Catálogo de serviços</h2><p className="muted">Somente o administrador pode cadastrar, editar, configurar regras ou excluir itens. Padrões são sugestões editáveis em cada serviço; exclusões preservam o histórico.</p>
     <form onSubmit={saveCatalog} className="fenix-maint-inline"><input required minLength={2} maxLength={100} placeholder="Ex.: Troca de óleo do motor" value={newItemName} onChange={e=>setNewItemName(e.target.value)}/>
     <button className="primary" disabled={saving||!newItemName.trim()}>Adicionar item</button></form>
     <div className="fenix-maint-catalog-list">
@@ -397,6 +397,9 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
         <div className="fenix-maint-catalog-item-content">
          <strong>{item.name}</strong>
          {item.description&&<small>{item.description}</small>}
+         <small>Regra padrão: {item.interval_km?Number(item.interval_km).toLocaleString('pt-BR')+' km':'KM manual'}
+         {item.interval_months?' · '+item.interval_months+' meses':''}
+         {item.requires_side?' · Identificar esquerda/direita':''}</small>
          {!item.active&&<span className="fenix-maint-archived-badge">Excluído do cadastro ativo</span>}
         </div>
         {catalogEditId===item.id?
@@ -412,12 +415,59 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
           </form>:
           <div className="fenix-maint-catalog-actions">
            {item.active?<><button type="button" className="secondary" disabled={saving}
+               onClick={()=>ruleItemId===item.id?setRuleItemId(null):openRules(item)}><Wrench size={14}/> {ruleItemId===item.id?'Fechar regras':'Regras'}</button>
+             <button type="button" className="secondary" disabled={saving}
                onClick={()=>beginCatalogEdit(item)}><Pencil size={14}/> Editar</button>
              <button type="button" className="secondary fenix-maint-danger" disabled={saving}
                onClick={()=>{setCatalogEditId(null);setCatalogConfirmDelete(item.id)}}><Trash2 size={14}/> Excluir</button>
            </>:<button type="button" className="secondary" disabled={saving}
              onClick={()=>manageCatalog('restore',item)}>Reativar</button>}
           </div>}
+         {ruleItemId===item.id&&<section className="fenix-maint-rule-config" aria-label={'Regras de '+item.name}>
+          <h3>Regras padrão · {item.name}</h3>
+          <p className="muted">Padrões sugeridos ao registrar uma manutenção. Os campos de km e data continuam editáveis a cada serviço.</p>
+          <form onSubmit={e=>saveItemRules(e,item)}>
+           <div className="fenix-maint-grid">
+            <label>Intervalo padrão (km) · opcional<input type="number" min="1" step="1" value={ruleForm.interval_km}
+              onChange={e=>setRuleForm(f=>({...f,interval_km:e.target.value}))} placeholder="Ex.: 10000"/></label>
+            <label>Intervalo padrão (meses) · opcional<input type="number" min="1" max="240" step="1" value={ruleForm.interval_months}
+              onChange={e=>setRuleForm(f=>({...f,interval_months:e.target.value}))} placeholder="Ex.: 6"/></label>
+            <label>Primeiro alerta (km antes) *<input required type="number" min="1" step="1" value={ruleForm.alert_first_km}
+              onChange={e=>setRuleForm(f=>({...f,alert_first_km:e.target.value}))}/></label>
+            <label>Segundo alerta (km antes) *<input required type="number" min="0" step="1" value={ruleForm.alert_second_km}
+              onChange={e=>setRuleForm(f=>({...f,alert_second_km:e.target.value}))}/></label>
+            <label>Alerta por data (dias antes) *<input required type="number" min="0" max="365" step="1" value={ruleForm.alert_days}
+              onChange={e=>setRuleForm(f=>({...f,alert_days:e.target.value}))}/></label>
+            <label className="fenix-maint-rule-check"><input type="checkbox" checked={ruleForm.requires_side}
+              onChange={e=>setRuleForm(f=>({...f,requires_side:e.target.checked}))}/>
+              Identificar lado esquerdo, direito ou ambos no serviço</label>
+           </div>
+           <div className="fenix-maint-catalog-actions"><button className="primary" disabled={saving}>Salvar regras do item</button></div>
+          </form>
+          <div className="fenix-maint-rule-vehicle">
+           <h3>Exceção por caminhão</h3>
+           <p className="muted">Selecione o caminhão e preencha somente os valores diferentes do padrão. Deixe em branco para herdar o padrão do item.</p>
+           <select value={ruleVehicleId} aria-label="Caminhão para regra específica" onChange={e=>changeVehicleRuleSelection(e.target.value,item.id)}>
+             <option value="">Selecionar caminhão</option>
+             {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} · {v.model}</option>)}
+           </select>
+           {ruleVehicleId&&<form onSubmit={e=>saveVehicleRule(e,item)}>
+            <div className="fenix-maint-grid">
+             <label>Intervalo km<input type="number" min="1" step="1" placeholder="Herdar padrão" value={vehicleRuleForm.interval_km}
+              onChange={e=>setVehicleRuleForm(f=>({...f,interval_km:e.target.value}))}/></label>
+             <label>Intervalo meses<input type="number" min="1" max="240" step="1" placeholder="Herdar padrão" value={vehicleRuleForm.interval_months}
+              onChange={e=>setVehicleRuleForm(f=>({...f,interval_months:e.target.value}))}/></label>
+             <label>Primeiro alerta (km)<input type="number" min="0" step="1" placeholder="Herdar padrão" value={vehicleRuleForm.alert_first_km}
+              onChange={e=>setVehicleRuleForm(f=>({...f,alert_first_km:e.target.value}))}/></label>
+             <label>Segundo alerta (km)<input type="number" min="0" step="1" placeholder="Herdar padrão" value={vehicleRuleForm.alert_second_km}
+              onChange={e=>setVehicleRuleForm(f=>({...f,alert_second_km:e.target.value}))}/></label>
+             <label>Aviso por data (dias)<input type="number" min="0" max="365" step="1" placeholder="Herdar padrão" value={vehicleRuleForm.alert_days}
+              onChange={e=>setVehicleRuleForm(f=>({...f,alert_days:e.target.value}))}/></label>
+            </div>
+            <div className="fenix-maint-catalog-actions"><button className="primary" disabled={saving}>Salvar regra do caminhão</button></div>
+           </form>}
+          </div>
+         </section>}
          {catalogConfirmDelete===item.id&&<div className="fenix-maint-catalog-confirm" role="group" aria-label={'Confirmar exclusão de '+item.name}>
            <p>Excluir <b>{item.name}</b> da lista de novos serviços? O histórico e os prazos das manutenções já registradas serão preservados.</p>
            <div className="fenix-maint-catalog-actions">
@@ -432,15 +482,20 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
      <div className="fenix-maint-head"><h2>Registrar manutenção realizada</h2><button type="button" className="secondary" onClick={()=>setFormOpen(false)}>Fechar</button></div>
      <form onSubmit={saveRecord}>
       <div className="fenix-maint-grid">
-       <label>Caminhão *<select required value={form.vehicle_id} onChange={e=>setForm(f=>({...f,vehicle_id:e.target.value,odometer:String(vehicles.find(v=>v.id===e.target.value)?.odometer||'')}))}><option value="">Selecione</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
-       <label>Data do serviço *<input type="date" required value={form.performed_on} onChange={e=>setForm(f=>({...f,performed_on:e.target.value}))}/></label>
-       <label>Hodômetro no serviço *<input type="number" min="0" step="1" required value={form.odometer} onChange={e=>setForm(f=>({...f,odometer:e.target.value}))}/></label>
+       <label>Caminhão *<select required value={form.vehicle_id} onChange={e=>setForm(f=>{const next={...f,vehicle_id:e.target.value,odometer:String(vehicles.find(v=>v.id===e.target.value)?.odometer||'')};next.items=f.items.map(x=>suggestLine(x,next));return next})}><option value="">Selecione</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
+       <label>Data do serviço *<input type="date" required value={form.performed_on} onChange={e=>reviseForm('performed_on',e.target.value)}/></label>
+       <label>Hodômetro no serviço *<input type="number" min="0" step="1" required value={form.odometer} onChange={e=>reviseForm('odometer',e.target.value)}/></label>
        <label>Oficina / responsável<input value={form.workshop} maxLength={150} onChange={e=>setForm(f=>({...f,workshop:e.target.value}))}/></label>
       </div>
       <h3>Itens realizados</h3>
-      <p className="muted">Cada item tem seu próximo km. A data é opcional: se não informar uma nova, o prazo por data da última programação permanece ativo. O primeiro limite atingido gera o aviso.</p>
+      <p className="muted">Os campos de próxima troca são sugeridos pelas regras do item ou caminhão, mas você pode alterá-los. Se deixar a data em branco, permanece a última data já programada. Para itens laterais, escolha esquerdo, direito ou ambos.</p>
       {form.items.map((line,index)=><div className="fenix-maint-line" key={line.key}>
        <label>Item {index+1} *<select required value={line.item_id} onChange={e=>updateLine(line.key,'item_id',e.target.value)}><option value="">Selecione</option>{catalog.filter(c=>c.active).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+       {catalog.find(i=>i.id===line.item_id)?.requires_side&&
+        <label>Lado do caminhão *<select required value={line.side} onChange={e=>updateLine(line.key,'side',e.target.value)}>
+         <option value="none">Selecione o lado</option><option value="left">Esquerdo</option>
+         <option value="right">Direito</option><option value="both">Ambos (esquerdo e direito)</option>
+        </select></label>}
        <label>Próxima troca (km) *<input type="number" step="1" min="1" required value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/></label>
        <label>Próxima troca (data) · opcional<input type="date" value={line.next_due_date} onChange={e=>updateLine(line.key,'next_due_date',e.target.value)}/></label>
        <label>Custo (R$) · opcional<input type="number" min="0" step="0.01" value={line.cost} onChange={e=>updateLine(line.key,'cost',e.target.value)}/></label>
@@ -459,12 +514,12 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
    </div>
    <div className="panel">
-    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A última troca atualiza o próximo km. Sem nova data, permanece o prazo anterior. Alertas: faltam 2.000 km, faltam 1.000 km e vencido; aviso por data nos últimos 30 dias.</p></div>
+    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A última manutenção atualiza cada item e lado independentemente. Sem nova data, o prazo anterior permanece. Os alertas seguem as regras de cada item ou caminhão.</p></div>
      <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}><option value="all">Todos os caminhões</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select>
     </div>
     {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
-    <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{shown.map(x=><tr key={x.record_id+'-'+x.item_id}>
-      <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
+    <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{shown.map(x=><tr key={x.record_id+'-'+x.item_id+'-'+x.side}>
+      <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}{x.side!=='none'&&<small>Lado {sideLabel[x.side]||x.side}</small>}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
       <td>{Number(x.next_due_km).toLocaleString('pt-BR')} km <small>{Number(x.remaining_km).toLocaleString('pt-BR')} km restantes</small></td>
       <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}<small>{x.next_due_date?'Prazo ativo, inclusive se herdado da troca anterior':''}</small></td>
       <td><span className={'fenix-maint-status '+x.status}>{statusLabel[x.status]}</span></td>
@@ -474,7 +529,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     <h2>Histórico de serviços</h2><p className="muted">Registros anteriores permanecem arquivados mesmo após uma nova troca do mesmo item.</p>
     {showRecords.length===0?<p className="muted">Nenhum serviço registrado.</p>:<div className="fenix-maint-history">{showRecords.map(r=><article key={r.id}>
       <div><strong>{vehicleNamed(r.vehicle_id)}</strong><span>{new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR')} · {Number(r.odometer).toLocaleString('pt-BR')} km</span></div>
-      <p>{(r.fenix_maintenance_record_items||[]).map(ri=>named(ri.item_id)+' → '+Number(ri.next_due_km).toLocaleString('pt-BR')+' km'+(ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'')).join(' · ')}</p>
+      <p>{(r.fenix_maintenance_record_items||[]).map(ri=>named(ri.item_id)+(ri.side&&ri.side!=='none'?' ('+(sideLabel[ri.side]||ri.side)+')':'')+' → '+Number(ri.next_due_km).toLocaleString('pt-BR')+' km'+(ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'')).join(' · ')}</p>
       {r.workshop&&<small>Responsável: {r.workshop}</small>}
      </article>)}</div>}
    </div>
