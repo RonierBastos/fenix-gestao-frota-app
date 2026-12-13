@@ -731,10 +731,10 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
       <p className="muted">Em ordem de urgência: vencidas primeiro, depois as mais próximas do limite por km ou data. Até 10 itens por página.</p>
      </div>
      <div className="fenix-maint-due-actions">
-      <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}>
+      {dueExpanded&&<select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}>
        <option value="all">Todos os caminhões</option>
        {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
-      </select>
+      </select>}
       <button type="button" className="secondary"
        aria-expanded={dueExpanded} aria-controls="fenix-maint-due-content"
        onClick={()=>setDueExpanded(value=>!value)}>
