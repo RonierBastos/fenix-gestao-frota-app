@@ -209,6 +209,9 @@ function App(){
   const [alertFuelingAudit,setAlertFuelingAudit]=useState([]);
   const [persistentAlertError,setPersistentAlertError]=useState('');
   const [alertHistoryFilter,setAlertHistoryFilter]=useState('ativos');
+  const [alertConfigOpen,setAlertConfigOpen]=useState(false);
+  const [alertHistoryOpen,setAlertHistoryOpen]=useState(false);
+  const [alertOccurrencesPage,setAlertOccurrencesPage]=useState(1);
   const [reviewingCase,setReviewingCase]=useState(null);
   const [whatsappAlertsOptIn,setWhatsappAlertsOptIn]=useState(false);
   const [whatsappAlertsSaving,setWhatsappAlertsSaving]=useState(false);
@@ -640,6 +643,12 @@ function App(){
       ?readAlertKeys.has(fuelingAlertKey(a))
       :!readAlertKeys.has(fuelingAlertKey(a))))
   ),[alertEvents,alertVehicleFilter,alertReadFilter,readAlertKeys]);
+  const alertOccurrencesPages=Math.max(1,Math.ceil(filteredAlertEvents.length/10));
+  const pagedAlertEvents=filteredAlertEvents.slice((alertOccurrencesPage-1)*10,alertOccurrencesPage*10);
+  useEffect(()=>setAlertOccurrencesPage(1),[alertVehicleFilter,alertReadFilter]);
+  useEffect(()=>{
+    if(alertOccurrencesPage>alertOccurrencesPages)setAlertOccurrencesPage(alertOccurrencesPages);
+  },[alertOccurrencesPage,alertOccurrencesPages]);
   // Manutenção: por enquanto apenas status manual no cadastro da frota.
   // Manutenções programadas e vencidas serão calculadas quando houver dados do módulo.
   const maintenanceAttention=useMemo(()=>vehicles.filter(v=>
@@ -1818,9 +1827,14 @@ function App(){
      <div className="panel"><small>Consumo anormalmente baixo (km/L alto)</small><strong>{alertEvents.filter(a=>a.kind==='unusually-low-consumption').length}</strong></div>
    </div>
    <div className="panel">
-     <div className="panel-heading"><div><h2>Parâmetros de consumo por veículo</h2>
-       <p>O valor mínimo alerta quando há <b>consumo excessivo</b> (poucos km/L). O máximo alerta quando há <b>consumo anormalmente baixo</b> (muitos km/L).</p>
-     </div></div>
+     <div className="panel-heading fenix-alert-collapsible-heading">
+       <div><h2>Parâmetros de consumo por veículo</h2>
+         <p>Configure o mínimo e máximo de km/L por caminhão, quando necessário.</p>
+       </div>
+       <button type="button" className="secondary" aria-expanded={alertConfigOpen}
+         onClick={()=>setAlertConfigOpen(open=>!open)}>{alertConfigOpen?'Ocultar parâmetros':'Mostrar parâmetros'}</button>
+     </div>
+     {alertConfigOpen&&<>
      {alertLoadError&&<div className="fenix-alert-error" role="alert">{alertLoadError}</div>}
      <div className="fenix-alert-config-grid">
        {vehicles.map(vehicle=>{
@@ -1860,6 +1874,7 @@ function App(){
        })}
      </div>
      <p className="fenix-alert-footnote">Somente administradores podem alterar os limites. Os avisos são indicativos; tanque parcial, quilometragem ou abastecimento ausente podem distorcer o km/L. <strong>Alterar estes parâmetros não exclui abastecimentos nem muda a regra independente de média ajustada do SQZ0G45 (acima de 15 km/L).</strong></p>
+     </>}
    </div>
    <div className="panel">
      <div className="panel-heading"><div><h2>Ocorrências pendentes e em análise</h2>
@@ -1878,7 +1893,7 @@ function App(){
  ?'Nenhuma divergência encontrada com os parâmetros atuais.'
  :'Nenhum alerta de abastecimento corresponde ao filtro de leitura selecionado.'}</div>:
        <div className="fenix-alert-list">
-         {filteredAlertEvents.map((item,index)=><article key={item.id+'-'+item.kind+'-'+index}
+         {pagedAlertEvents.map((item,index)=><article key={item.id+'-'+item.kind+'-'+index}
            className={'fenix-alert-item '+(item.severity==='critical'?'fenix-alert-critical':'fenix-alert-warning')+
  (readAlertKeys.has(fuelingAlertKey(item))?' fenix-alert-read':' fenix-alert-unread')}>
            <span className="fenix-alert-status"><AlertTriangle size={18}/>
@@ -1907,11 +1922,24 @@ function App(){
            </div>
          </article>)}
        </div>}
+     {filteredAlertEvents.length>0&&<div className="fenix-alert-pagination">
+       <small>{(alertOccurrencesPage-1)*10+1}–{Math.min(alertOccurrencesPage*10,filteredAlertEvents.length)} de {filteredAlertEvents.length} ocorrências · 10 por página</small>
+       <div><button type="button" className="secondary" disabled={alertOccurrencesPage<=1}
+          onClick={()=>setAlertOccurrencesPage(p=>Math.max(1,p-1))}>Anterior</button>
+         <span>Página {alertOccurrencesPage} de {alertOccurrencesPages}</span>
+         <button type="button" className="secondary" disabled={alertOccurrencesPage>=alertOccurrencesPages}
+          onClick={()=>setAlertOccurrencesPage(p=>Math.min(alertOccurrencesPages,p+1))}>Próxima</button></div>
+     </div>}
      <p className="fenix-alert-footnote">Alertas persistentes são recalculados após alterações de abastecimento ou dos limites. Uma correção que normalize o problema marca a ocorrência como resolvida automaticamente e mantém a trilha de auditoria. Marcar como lido não significa resolver.</p>
    <div className="panel fenix-alert-case-history">
-     <div className="panel-heading"><div><h2>Histórico permanente de alertas</h2>
-       <p>Ocorrências não são apagadas após correções. Veja quando surgiram, quem iniciou a análise e quando foram resolvidas.</p>
-     </div></div>
+     <div className="panel-heading fenix-alert-collapsible-heading">
+       <div><h2>Histórico permanente de alertas</h2>
+         <p>Consulte situações anteriores, correções e resoluções sem perder registros.</p>
+       </div>
+       <button type="button" className="secondary" aria-expanded={alertHistoryOpen}
+         onClick={()=>setAlertHistoryOpen(open=>!open)}>{alertHistoryOpen?'Ocultar histórico':'Consultar histórico'}</button>
+     </div>
+     {alertHistoryOpen&&<>
      {persistentAlertError&&<p role="alert" className="muted">Falha ao consultar histórico: {persistentAlertError}</p>}
      <div className="fenix-case-history-filters">
        <button type="button" className={alertHistoryFilter==='ativos'?'selected':''} onClick={()=>setAlertHistoryFilter('ativos')}>Pendentes e em análise</button>
@@ -1944,6 +1972,8 @@ function App(){
        })}
        {!persistentAlerts.some(c=>(alertHistoryFilter==='todos'||(alertHistoryFilter==='resolvidos'?c.status==='resolved':c.status!=='resolved'))&&(alertVehicleFilter==='Todos'||c.vehicle_id===alertVehicleFilter))&&<p className="muted">Nenhum registro para os filtros selecionados.</p>}
      </div>
+     </>}
+   </div>
    </div>
    </div>
    </div>}
