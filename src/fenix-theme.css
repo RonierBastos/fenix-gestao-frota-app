@@ -1907,3 +1907,8 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
  .fenix-maint-history-cost>span strong{font-size:12px}
  .fenix-maint-history-cost>span.fenix-maint-history-total strong{font-size:15px}
 }
+
+
+/* Confirmação integrada ao cartão: sem sobreposição ou corte em telas pequenas. */
+.fenix-maint-attachment-card{flex-wrap:wrap}
+.fenix-maint-attachment-confirm{position:static;z-index:auto;left:auto;right:auto;top:auto;flex:1 1 100%;box-shadow:none;border:0;border-top:1px solid var(--fx-border);border-radius:0 0 9px 9px;background:var(--fx-surface-alt);padding:12px}
