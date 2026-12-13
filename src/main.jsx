@@ -1975,7 +1975,6 @@ function App(){
      </>}
    </div>
    </div>
-   </div>
    </div>}
    {alertCategory==='manutencoes'&&<div className="fenix-alert-section" aria-label="Alertas de manutenções">
      <div className="fenix-alert-stats fenix-maintenance-stats">
