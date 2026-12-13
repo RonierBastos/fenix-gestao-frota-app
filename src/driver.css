@@ -216,3 +216,14 @@
 .driver-whatsapp-setting>small{color:#df6657}
 .driver-header-alert:focus-visible,.driver-alert-item>button:focus-visible{outline:3px solid var(--fx-orange);outline-offset:2px}
 @media(max-width:380px){.driver-header-mark{width:37px;height:37px}.driver-header-theme,.driver-header-alert{width:33px;flex-basis:33px}.driver-header-user span{font-size:11px}.driver-header{gap:6px}.driver-bottom button span{font-size:10px}}
+
+
+.driver-alert-filters{display:flex;gap:7px;overflow-x:auto;padding:3px 0 7px}
+.driver-alert-filters button{white-space:nowrap;border:1px solid var(--fx-border);background:var(--fx-surface);color:var(--fx-muted);border-radius:999px;font-size:11px;font-weight:750;padding:9px 11px}
+.driver-alert-filters button.selected{color:var(--fx-orange);border-color:var(--fx-orange);background:rgba(255,96,0,.07)}
+.driver-alert-case-pill{font-size:10px;white-space:nowrap;border-radius:7px;padding:5px 7px;background:rgba(226,96,87,.10);color:#df6b5d;font-weight:750}
+.driver-alert-case-pill.in_review{background:rgba(205,157,41,.12);color:#d49c2c}
+.driver-alert-case-pill.resolved{background:rgba(31,163,103,.12);color:#21a573}
+.driver-alert-item.is-resolved{border-left-color:#21a573;opacity:1}
+.driver-alert-item.is-resolved .driver-alert-item-top svg{color:#21a573}
+@media(max-width:370px){.driver-alert-item-top{flex-wrap:wrap}}
