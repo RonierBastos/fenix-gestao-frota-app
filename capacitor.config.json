@@ -7,5 +7,14 @@
   },
   "server": {
     "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "appReadyTimeout": 20000,
+      "autoDeletePrevious": false,
+      "autoDeleteFailed": true,
+      "statsUrl": ""
+    }
   }
 }
