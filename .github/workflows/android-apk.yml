@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'src/native-updates.js'
       - 'package.json'
       - 'vite.config.js'
       - 'capacitor.config.json'
