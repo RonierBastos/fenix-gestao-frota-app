@@ -815,7 +815,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
        {items.map(ri=><div key={ri.id} className="fenix-maint-history-item">
         <strong>{named(ri.item_id)}{ri.side&&ri.side!=='none'?' · '+(sideLabel[ri.side]||ri.side):''}</strong>
         <div className="fenix-maint-item-detail"><span>Próxima: <b>{Number(ri.next_due_km).toLocaleString('pt-BR')} km</b></span>
-         {ri.next_due_date&&<span>{new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR')}</span>}
+
         </div>
         {detailsOpen&&(ri.purchase_location||ri.cost!=null)&&<div className="fenix-maint-item-extra">
          {ri.purchase_location&&<span title={ri.purchase_location}>Compra: {ri.purchase_location}</span>}
