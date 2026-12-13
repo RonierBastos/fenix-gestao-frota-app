@@ -175,3 +175,12 @@
 .driver-bar-number{font-size:9px;line-height:1;font-weight:850;letter-spacing:-.4px;color:#1a1a1a;white-space:nowrap;pointer-events:none;text-shadow:0 1px 0 rgba(255,255,255,.18)}
 .driver-year-bar .driver-bar-month{font-size:9px}
 @media(max-width:390px){.driver-year-bars{gap:2px}.driver-bar-number{font-size:8px;letter-spacing:-.6px}.driver-year-bar .driver-bar-month{font-size:8px}}
+
+
+/* Variação discreta da média pessoal, comparada ao mês anterior do mesmo caminhão e combustível. */
+.driver-monthly-change{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;width:max-content;max-width:100%;margin-top:12px;padding:7px 10px;border-radius:999px;background:var(--fx-surface-alt);border:1px solid var(--fx-border);font-size:11px}
+.driver-monthly-change b{font-size:12px;letter-spacing:-.15px;white-space:nowrap}
+.driver-monthly-change span{color:var(--fx-muted);font-size:10px}
+.driver-monthly-change.is-up b{color:#21ad77}
+.driver-monthly-change.is-down b{color:#e26868}
+.driver-monthly-change.is-steady b{color:var(--fx-muted)}
