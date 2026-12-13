@@ -196,6 +196,14 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  useEffect(()=>{if(alertsEnabled)fetchPersistentCases();else setPersistentCases([])},[alertsEnabled,client,session?.user?.id,fuelings]);
  useEffect(()=>{
    if(!client||!session?.user?.id)return;
+   const refresh=()=>{if(document.visibilityState==='visible'){reload();if(alertsEnabled)fetchPersistentCases()}};
+   const timer=setInterval(refresh,30000);
+   document.addEventListener('visibilitychange',refresh);
+   return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)};
+ },[client,session?.user?.id,alertsEnabled]);
+
+ useEffect(()=>{
+   if(!client||!session?.user?.id)return;
    let cancelled=false;setAlertsLoaded(false);setAlertError('');
    Promise.all([
      client.from('fenix_driver_alert_reads').select('alert_key').eq('user_id',session.user.id),
