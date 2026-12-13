@@ -1813,27 +1813,6 @@ function App(){
      </button>
    </div>
 
-   <div className="fenix-alert-read-toolbar">
-     <div className="fenix-alert-read-summary"><Bell size={18}/><div>
-       <b>{alertReadsReady
-         ?currentCategoryUnread+' não lido(s) de '+currentCategoryTotal+' alerta(s)'
-         :'Carregando marcações de leitura…'}</b>
-       <small>A leitura fica salva na sua conta. Marcar como lido não resolve o problema.</small>
-     </div></div>
-     <label>Mostrar
-       <select value={alertReadFilter} disabled={!alertReadsReady}
-         onChange={e=>setAlertReadFilter(e.target.value)}>
-         <option value="todos">Todos</option>
-         <option value="nao-lidos">Não lidos</option>
-         <option value="lidos">Lidos</option>
-       </select>
-     </label>
-     <button className="secondary fenix-alert-mark-all" type="button"
-       onClick={markAllCurrentAlertsRead}
-       disabled={!alertReadsReady||alertReadBusy||currentCategoryUnread===0}>
-       <CheckCircle2 size={17}/> Marcar todos desta categoria como lidos
-     </button>
-   </div>
    {alertReadsError&&<div className="fenix-alert-error" role="alert">
      {alertReadsError} <button type="button" className="secondary" onClick={loadAlertReads}>Tentar novamente</button>
    </div>}
