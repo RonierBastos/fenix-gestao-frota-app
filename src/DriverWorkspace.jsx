@@ -176,7 +176,10 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      const thresholdsForVehicle=thresholds.find(t=>t.vehicle_id===c.vehicle_id);
      return {
       key:'case:'+c.id,caseId:c.id,status:c.status,
-      severity:c.severity,date:Date.parse(c.first_detected_at),
+      severity:c.severity,
+      // Data da ocorrência é a do abastecimento, não a data em que o histórico de alertas foi inaugurado.
+      date:Date.parse(fueling?recordTime(fueling):c.first_detected_at),
+      detectedAt:Date.parse(c.first_detected_at),
       resolvedAt:c.resolved_at,plate:vehicle?.plate||fueling?.vehicles?.plate||'Veículo',
       title:c.title,detail:c.observed_average==null?'Conferir quilometragem':fmt(c.observed_average)+' km/L',
       description:c.status==='resolved'?(c.resolution_reason||'Ocorrência normalizada após correção.'):c.description,
@@ -476,7 +479,6 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    {!formOpen&&<><nav className="driver-bottom" aria-label="Menu do motorista">
      <button className={tab==='history'?'selected':''} onClick={()=>setTab('history')}><History size={21}/><span>Histórico</span></button>
      <button className={tab==='averages'?'selected':''} onClick={()=>setTab('averages')}><BarChart3 size={21}/><span>Médias</span></button>
-     {alertsEnabled&&<button className={tab==='alerts'?'selected':''} onClick={()=>setTab('alerts')}><Bell size={21}/><span>Alertas{unreadAlerts?' ('+unreadAlerts+')':''}</span></button>}
      <button className={tab==='account'?'selected':''} onClick={()=>setTab('account')}><UserRound size={21}/><span>Perfil</span></button>
     </nav><button className="driver-fab" onClick={startNew} aria-label="Novo abastecimento"><Plus size={28}/></button></>}
   </div>
