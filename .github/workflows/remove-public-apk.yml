@@ -1,0 +1,28 @@
+name: Fênix - Remover APK público de teste
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/remove-public-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  remove-public-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Excluir link público do APK no GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "fenix-android-teste" >/dev/null 2>&1; then
+            gh release delete "fenix-android-teste" --yes --cleanup-tag
+            echo "Release pública excluída."
+          else
+            echo "Release pública não encontrada; nenhuma ação necessária."
+          fi
