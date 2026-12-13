@@ -1691,3 +1691,13 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
 .fenix-team-vehicle-grid b{font-size:12px}
 .fenix-team-vehicle-grid small{font-size:10px;color:var(--fx-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:560px){.fenix-team-vehicle-grid{grid-template-columns:1fr}}
+
+
+/* Preferências individuais de notificações WhatsApp na central administrativa */
+.fenix-whatsapp-alert-preference{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:14px;padding:17px;margin:0 0 18px}
+.fenix-whatsapp-alert-preference>div{flex:1 1 320px}
+.fenix-whatsapp-alert-preference b{font-size:14px;color:var(--fx-ink)}
+.fenix-whatsapp-alert-preference p{font-size:12px;color:var(--fx-muted);line-height:1.5;max-width:600px;margin:5px 0 0}
+.fenix-whatsapp-alert-preference label{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--fx-ink);font-weight:700;cursor:pointer}
+.fenix-whatsapp-alert-preference input{width:17px;height:17px;accent-color:var(--fx-orange)}
+.fenix-whatsapp-alert-preference small{width:100%;color:#e2665f}
