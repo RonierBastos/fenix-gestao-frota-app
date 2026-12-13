@@ -227,3 +227,26 @@
 .driver-alert-item.is-resolved{border-left-color:#21a573;opacity:1}
 .driver-alert-item.is-resolved .driver-alert-item-top svg{color:#21a573}
 @media(max-width:370px){.driver-alert-item-top{flex-wrap:wrap}}
+
+
+/* Correções de layout para tela nativa do Android */
+.driver-root,.driver-app,.driver-body,.driver-form,.driver-form-two,.driver-photo-row{min-width:0;max-width:100%}
+.driver-root,.driver-app{overflow-x:clip}
+.driver-form{width:100%;min-width:0}
+.driver-form-screen{padding-top:24px;scroll-margin-top:0}
+.driver-form-two{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;width:100%}
+.driver-form-two>label,.driver-photo-row>*{min-width:0;max-width:100%}
+.driver-form input:not([type=file]),.driver-form select,.driver-form textarea{max-width:100%;min-width:0}
+.driver-header-mark{background:#fff;overflow:hidden;padding:2px}
+.driver-header-mark img{display:block;width:100%;height:100%;object-fit:contain}
+@media(max-width:430px){
+ .driver-body{padding-left:16px;padding-right:16px}
+ .driver-form{padding:17px 13px 20px;gap:15px}
+ .driver-form-two{gap:9px}
+ .driver-form-two label{font-size:11px;min-width:0}
+ .driver-form-two input{padding:12px 8px!important;font-size:14px!important}
+ .driver-photo-row{gap:8px}
+}
+@media(max-width:365px){
+ .driver-form-two,.driver-photo-row{grid-template-columns:minmax(0,1fr)}
+}
