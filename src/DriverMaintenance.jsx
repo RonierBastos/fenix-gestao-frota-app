@@ -1,6 +1,8 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {Plus,Check,RefreshCw} from 'lucide-react';
 import './driver-maintenance.css';
+import DriverPhotoPicker from './DriverPhotoPicker.jsx';
+import {queueJob} from './driver-offline.js';
 
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const money=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -16,7 +18,7 @@ function nextDate(value,months){
  first.setDate(Math.min(d,new Date(first.getFullYear(),first.getMonth()+1,0).getDate()));
  return [first.getFullYear(),String(first.getMonth()+1).padStart(2,'0'),String(first.getDate()).padStart(2,'0')].join('-');
 }
-export default function DriverMaintenance({client,vehicles,allowedVehicleIds}){
+export default function DriverMaintenance({client,userId,vehicles,allowedVehicleIds}){
  const allowed=useMemo(()=>vehicles.filter(v=>allowedVehicleIds.includes(v.id)),[vehicles,allowedVehicleIds]);
  const [items,setItems]=useState([]),[rules,setRules]=useState([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -66,28 +68,19 @@ export default function DriverMaintenance({client,vehicles,allowedVehicleIds}){
   if(Number(form.labor_cost||0)<0||form.items.some(i=>Number(i.cost||0)<0)){setError('Os valores não podem ser negativos.');return}
   const payload=form.items.map(i=>({item_id:i.item_id,side:i.side,next_due_km:Number(i.next_due_km),next_due_date:i.next_due_date||null,
    skip_date:!i.next_due_date,cost:i.cost===''?null:Number(i.cost),purchase_location:i.purchase_location.trim()||null,notes:i.notes||null}));
+  if(files.some(f=>!f.size||f.size>50*1024*1024)){
+   setError('Cada anexo deve ter até 50 MB e não pode estar vazio.');return;
+  }
+  if(!userId){setError('Sessão inválida. Entre novamente para registrar.');return}
   setBusy(true);setError('');setNotice('');
   try{
-   const args={p_performed_on:form.performed_on,p_odometer:odometer,p_labor_cost:Number(form.labor_cost||0),p_workshop:form.workshop||null,p_notes:form.notes||null,p_items:payload,p_vehicle_id:form.vehicle_id};
-   const {data,error:saveErr}=await client.rpc('fenix_maintenance_save_record_with_labor',args);
-   if(saveErr)throw new Error(saveErr.message);
-   const errors=[];
-   if(files.length){
-    const {data:user}=await client.auth.getUser();
-    for(const file of files){
-     const ext=(file.name.split('.').pop()||'bin').replace(/[^a-z0-9]/gi,'').toLowerCase();
-     if(!['jpg','jpeg','png','webp','heic','pdf','mp4','mov','webm','mp3','m4a','wav','ogg'].includes(ext)||file.size>50*1024*1024||file.size===0){errors.push(file.name+': tipo ou tamanho inválido');continue}
-     const path=data+'/'+(globalThis.crypto?.randomUUID?.()||String(Date.now()))+'.'+ext;
-     const {error:up}=await client.storage.from('fenix-maintenance').upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});
-     if(up){errors.push(file.name+': '+up.message);continue}
-     const {error:meta}=await client.from('fenix_maintenance_attachments').insert({record_id:data,storage_path:path,filename:file.name.slice(0,240),
-      mime_type:file.type||'application/octet-stream',byte_size:file.size,uploaded_by:user?.user?.id});
-     if(meta){errors.push(file.name+': '+meta.message)}
-    }
-   }
-   reset();setNotice(errors.length?'Manutenção registrada, mas alguns comprovantes falharam: '+errors.join('; '):'Manutenção registrada com sucesso!');
-   window.dispatchEvent(new Event('fenix:maintenance-updated'));
-  }catch(e){setError(e?.message||'Erro ao registrar manutenção.')}
+   const args={p_performed_on:form.performed_on,p_odometer:odometer,p_labor_cost:Number(form.labor_cost||0),
+    p_workshop:form.workshop||null,p_notes:form.notes||null,p_items:payload,p_vehicle_id:form.vehicle_id};
+   await queueJob({userId,kind:'maintenance',payload:args,files});
+   reset();
+   setNotice('Manutenção e anexos salvos neste aparelho. O envio será feito automaticamente quando a rede estiver disponível. Confira a fila de sincronização.');
+   window.dispatchEvent(new Event('fenix:offline-queue-updated'));
+  }catch(e){setError('Não foi possível guardar os dados e fotos no aparelho: '+(e?.message||'erro desconhecido')+'. Não feche o formulário.')}
   finally{setBusy(false)}
  };
  if(!allowed.length)return <section className="driver-maint"><p>Nenhum caminhão foi autorizado para manutenção. Solicite ao administrador a vinculação.</p></section>;
@@ -120,8 +113,13 @@ export default function DriverMaintenance({client,vehicles,allowedVehicleIds}){
    <label>Mão de obra (R$)<input type="number" min="0" step="0.01" value={form.labor_cost} onChange={e=>changeMain('labor_cost',e.target.value)}/></label>
    <label>Observações gerais<textarea rows="2" value={form.notes} onChange={e=>changeMain('notes',e.target.value)}/></label>
    <div className="driver-maint-total">Total: <strong>{money(form.items.reduce((sum,i)=>sum+Number(i.cost||0),0)+Number(form.labor_cost||0))}</strong></div>
-   <label>Adicionar comprovantes ou imagens<input type="file" multiple accept="image/*,.pdf,video/*,audio/*" onChange={e=>setFiles(Array.from(e.target.files||[]))}/></label>
-   {files.length>0&&<small>{files.length} arquivo(s) selecionado(s)</small>}
+   <DriverPhotoPicker title="Fotos ou imagens da manutenção" value={files} multiple
+    onSelect={selected=>setFiles(old=>[...old,...selected])}/>
+   <label>Adicionar documentos, vídeos ou áudios<input type="file" multiple accept=".pdf,video/*,audio/*"
+    onChange={e=>{setFiles(old=>[...old,...Array.from(e.target.files||[])]);e.target.value=''}}/></label>
+   {files.length>0&&<div className="driver-maint-files"><small>{files.length} arquivo(s) armazenado(s) ao registrar</small>
+     {files.map((file,index)=><div className="driver-maint-selected-file" key={index}><span>{file.name}</span><button type="button" onClick={()=>setFiles(old=>old.filter((_,i)=>i!==index))}>Remover</button></div>)}
+    </div>}
    <button type="submit" className="driver-maint-primary" disabled={busy}><Check size={18}/>{busy?'Salvando...':'Registrar manutenção'}</button>
   </form>}
  </section>;
