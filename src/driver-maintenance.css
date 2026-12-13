@@ -26,3 +26,13 @@
 .driver-maint-outline{display:flex;align-items:center;justify-content:center;gap:7px;padding:11px;border:1px dashed var(--fx-orange);border-radius:9px;background:transparent;color:var(--fx-orange);font-weight:800}
 .driver-maint-total{display:flex;justify-content:space-between;gap:10px;font-weight:700}
 @media(max-width:410px){.driver-maint-two{grid-template-columns:1fr}.driver-maint-card-head{align-items:flex-start}}
+
+
+/* Seleção de documentos no mesmo padrão de botões do aplicativo */
+.driver-maint-document-picker{display:grid;gap:9px;padding:12px;border:1px solid var(--fx-border);border-radius:11px;background:var(--fx-surface)}
+.driver-maint-document-picker>span{font-size:12px;font-weight:750;color:var(--fx-ink)}
+.driver-maint-document-picker>button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--fx-border);border-radius:9px;min-height:43px;padding:10px;background:var(--fx-bg);color:var(--fx-ink);font-size:12px;font-weight:800}
+.driver-maint-document-picker>input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.driver-maint-selected-file{display:flex;align-items:center;gap:9px;justify-content:space-between;overflow-wrap:anywhere;padding:8px;border:1px solid var(--fx-border);border-radius:8px}
+.driver-maint-selected-file span{min-width:0;overflow-wrap:anywhere;font-size:11px}
+.driver-maint-selected-file button{flex-shrink:0;background:transparent;border:1px solid var(--fx-border);color:var(--fx-ink);padding:7px;border-radius:7px;font-size:11px}
