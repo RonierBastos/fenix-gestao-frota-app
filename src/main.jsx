@@ -213,7 +213,6 @@ function App(){
   const [alertConfigOpen,setAlertConfigOpen]=useState(false);
   const [alertHistoryOpen,setAlertHistoryOpen]=useState(false);
   const [alertOccurrencesPage,setAlertOccurrencesPage]=useState(1);
-  const [reviewingCase,setReviewingCase]=useState(null);
   const [whatsappAlertsOptIn,setWhatsappAlertsOptIn]=useState(false);
   const [whatsappAlertsSaving,setWhatsappAlertsSaving]=useState(false);
   const [whatsappAlertsError,setWhatsappAlertsError]=useState('');
@@ -471,14 +470,6 @@ function App(){
    setPersistentAlertEvents(events.data||[]);
    if(!actors.error)setAlertActorNames(Object.fromEntries((actors.data||[]).map(p=>[p.id,p.full_name])));
    if(!changes.error)setAlertFuelingAudit(changes.data||[]);
- }
- async function markCaseInReview(id){
-   if(!supabase||reviewingCase)return;
-   setReviewingCase(id);
-   const {error}=await supabase.rpc('fenix_review_fuel_alert',{p_case_id:id});
-   setReviewingCase(null);
-   if(error)notify('Não foi possível colocar o alerta em análise: '+error.message);
-   else{notify('Alerta em análise. Uma correção que normalize os dados o resolverá automaticamente.');await loadPersistentAlerts()}
  }
  async function loadFuelings(){
    if(!supabase||!session)return;
@@ -1848,7 +1839,7 @@ function App(){
    </div>}
    {alertCategory==='abastecimentos'&&<div className="fenix-alert-section" aria-label="Alertas de abastecimentos">
    <div className="fenix-alert-stats">
-     <div className="panel"><small>Alertas pendentes/em análise</small><strong>{alertEvents.length}</strong></div>
+     <div className="panel"><small>Alertas pendentes</small><strong>{alertEvents.length}</strong></div>
      <div className="panel"><small>Quilometragem irregular</small><strong>{alertEvents.filter(a=>a.kind==='km').length}</strong></div>
      <div className="panel"><small>Consumo excessivo (km/L baixo)</small><strong>{alertEvents.filter(a=>a.kind==='high-consumption').length}</strong></div>
      <div className="panel"><small>Consumo anormalmente baixo (km/L alto)</small><strong>{alertEvents.filter(a=>a.kind==='unusually-low-consumption').length}</strong></div>
@@ -1904,7 +1895,7 @@ function App(){
      </>}
    </div>
    <div className="panel">
-     <div className="panel-heading"><div><h2>Ocorrências pendentes e em análise</h2>
+     <div className="panel-heading"><div><h2>Ocorrências pendentes</h2>
        <p>Comparação entre abastecimentos consecutivos do mesmo veículo; Arla-32 não participa do cálculo de km/L.</p>
      </div></div>
      <div className="filters fenix-alert-filter">
@@ -1939,7 +1930,6 @@ function App(){
              </small>
            </div>
            <div className="fenix-alert-actions">
-             {item.status==='pending'&&(isFuelingAdmin||isManager)&&<button type="button" className="secondary" disabled={!!reviewingCase} onClick={()=>markCaseInReview(item.caseId)}>Colocar em análise</button>}
              <button type="button" className="secondary fenix-alert-toggle-read"
                disabled={!alertReadsReady||alertReadBusy}
                onClick={()=>markAlertRead(fuelingAlertKey(item),!readAlertKeys.has(fuelingAlertKey(item)))}>
@@ -1969,7 +1959,7 @@ function App(){
      {alertHistoryOpen&&<>
      {persistentAlertError&&<p role="alert" className="muted">Falha ao consultar histórico: {persistentAlertError}</p>}
      <div className="fenix-case-history-filters">
-       <button type="button" className={alertHistoryFilter==='ativos'?'selected':''} onClick={()=>setAlertHistoryFilter('ativos')}>Pendentes e em análise</button>
+       <button type="button" className={alertHistoryFilter==='ativos'?'selected':''} onClick={()=>setAlertHistoryFilter('ativos')}>Pendentes</button>
        <button type="button" className={alertHistoryFilter==='resolvidos'?'selected':''} onClick={()=>setAlertHistoryFilter('resolvidos')}>Resolvidos ({persistentAlerts.filter(c=>c.status==='resolved').length})</button>
        <button type="button" className={alertHistoryFilter==='todos'?'selected':''} onClick={()=>setAlertHistoryFilter('todos')}>Todos</button>
      </div>
