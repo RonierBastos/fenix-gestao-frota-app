@@ -132,6 +132,18 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    const primary=rows.find(m=>m.fuel_type===selected?.fuel)||rows.find(m=>m.fuel_type!=='GNV')||rows[0];
    return {...primary,unit:primary.fuel_type==='GNV'?'km/m³':'km/L'};
  },[metrics,vehicleId,currentMonth,selected?.fuel]);
+ const monthlyChange=useMemo(()=>{
+   const current=Number(currentFuelMetrics?.average);
+   if(!currentFuelMetrics||!Number.isFinite(current)||current<=0)return null;
+   const [year,month]=currentMonth.split('-').map(Number);
+   const previousDate=new Date(Date.UTC(year,month-2,1));
+   const previousMonth=previousDate.getUTCFullYear()+'-'+String(previousDate.getUTCMonth()+1).padStart(2,'0');
+   const previous=(metrics.monthly||[]).find(m=>m.vehicle_id===vehicleId&&m.month===previousMonth&&m.fuel_type===currentFuelMetrics.fuel_type);
+   const previousAverage=Number(previous?.average);
+   if(!previous||!Number.isFinite(previousAverage)||previousAverage<=0)return null;
+   const percent=(current-previousAverage)/previousAverage*100;
+   return {percent,previousAverage,previousMonth};
+ },[metrics,vehicleId,currentMonth,currentFuelMetrics]);
  const currentArla=useMemo(()=>((metrics.arla||[]).find(m=>m.vehicle_id===vehicleId&&m.month===currentMonth)||null),[metrics,vehicleId,currentMonth]);
  const chartVehicle=historyVehicles.find(v=>v.id===chartVehicleId);
  const annualChart=useMemo(()=>{
@@ -288,6 +300,11 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
             {currentFuelMetrics?.average==null?'—':fmt(currentFuelMetrics.average)}
           </strong>
           <small>{currentFuelMetrics?.unit||'km/L'}</small>
+          {monthlyChange&&<div className={'driver-monthly-change '+(monthlyChange.percent>0.05?'is-up':monthlyChange.percent< -0.05?'is-down':'is-steady')}
+            aria-label={'Variação em relação ao mês anterior: '+(monthlyChange.percent>0?'+':'')+fmt(monthlyChange.percent,1)+' por cento'}>
+            <b>{monthlyChange.percent>0.05?'↗':monthlyChange.percent< -0.05?'↘':'→'} {monthlyChange.percent>0?'+':''}{fmt(monthlyChange.percent,1)}%</b>
+            <span>vs. mês anterior</span>
+          </div>}
           <div className="driver-fuel-name">{currentFuelMetrics?.fuel_type||selected?.fuel||'Combustível não informado'}</div>
         </div>
         <div className="driver-average-pair">
