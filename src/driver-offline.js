@@ -1,0 +1,116 @@
+// Fila local persistente: dados e fotos ficam em IndexedDB até confirmação no servidor.
+// Cada operação possui UUID estável para impedir cadastros duplicados após quedas de conexão.
+const DB_NAME='fenix-driver-offline-v1';
+const STORE='jobs';
+const DB_VERSION=1;
+const openDb=()=>new Promise((resolve,reject)=>{
+ if(!('indexedDB' in window)){reject(new Error('Este navegador não oferece armazenamento local de anexos.'));return}
+ const req=indexedDB.open(DB_NAME,DB_VERSION);
+ req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id'})};
+ req.onsuccess=()=>resolve(req.result);
+ req.onerror=()=>reject(req.error||new Error('Não foi possível abrir o armazenamento local.'));
+});
+async function dbRun(mode,operation){
+ const db=await openDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,mode);
+  const store=tx.objectStore(STORE);
+  let result;
+  try{result=operation(store)}catch(err){db.close();reject(err);return}
+  tx.oncomplete=()=>{db.close();resolve(result)};
+  tx.onerror=()=>{db.close();reject(tx.error||new Error('Não foi possível salvar o arquivo no dispositivo.'))};
+  tx.onabort=()=>{db.close();reject(tx.error||new Error('Armazenamento local interrompido.'))};
+ });
+}
+export function queueJob(job){
+ const row={...job,id:job.id||crypto.randomUUID(),createdAt:Date.now(),uploaded:[],recordId:null,lastError:'',status:'pending'};
+ return dbRun('readwrite',store=>store.put(row)).then(()=>row);
+}
+export async function listJobs(userId){
+ const db=await openDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).getAll();
+  req.onsuccess=()=>resolve((req.result||[]).filter(x=>x.userId===userId).sort((a,b)=>a.createdAt-b.createdAt));
+  req.onerror=()=>reject(req.error);
+  tx.oncomplete=()=>db.close();tx.onerror=()=>db.close();
+ });
+}
+async function saveJob(row){await dbRun('readwrite',store=>store.put(row))}
+export async function discardJob(id){await dbRun('readwrite',store=>store.delete(id))}
+const duplicate=e=>e?.code==='23505'||/already exists|duplicate key|resource already exists|the resource already exists/i.test(e?.message||'');
+function photoPath(job,file,index,recordId){
+ const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,8)||'jpg';
+ return (job.kind==='fuel'?job.userId:recordId)+'/'+job.id+'-'+index+'.'+ext;
+}
+async function uploadPhoto(client,bucket,path,file){
+ const {error}=await client.storage.from(bucket).upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});
+ if(error&&!duplicate(error))throw new Error('Falha ao enviar '+file.name+': '+error.message);
+}
+async function sendFuel(client,job){
+ const {payload,files=[]}=job;
+ if(!job.userId||!payload.vehicle_id)throw new Error('Dados de abastecimento inválidos');
+ if(!job.uploaded)job.uploaded=[];
+ const [receipt,odometer]=files;
+ if(!receipt||!odometer)throw new Error('As duas fotos obrigatórias não foram armazenadas.');
+ for(let i=0;i<2;i++){
+  const path=photoPath(job,files[i],i);
+  if(!job.uploaded.includes(i)){
+   await uploadPhoto(client,'abastecimentos',path,files[i]);
+   job.uploaded.push(i);await saveJob(job);
+  }
+ }
+ const record={...payload,id:job.id,created_by:job.userId,
+  receipt_photo_path:photoPath(job,receipt,0),odometer_photo_path:photoPath(job,odometer,1)};
+ const {error}=await client.from('fuelings').insert(record);
+ if(error){
+  if(!duplicate(error))throw new Error(error.message);
+  // Um conflito só é confirmado como sucesso se o próprio registro foi localizado.
+  const {data, error:readError}=await client.from('fuelings').select('id').eq('id',job.id).eq('created_by',job.userId).maybeSingle();
+  if(readError||!data)throw new Error('Não foi possível confirmar o abastecimento já existente. '+(readError?.message||''));
+ }
+}
+async function sendMaintenance(client,job){
+ if(!job.recordId){
+  const {data,error}=await client.rpc('fenix_maintenance_submit_offline',{...job.payload,p_request_id:job.id});
+  if(error)throw new Error(error.message);
+  job.recordId=data;await saveJob(job);
+ }
+ if(!job.uploaded)job.uploaded=[];
+ for(let i=0;i<(job.files||[]).length;i++){
+  if(job.uploaded.includes(i))continue;
+  const file=job.files[i],path=photoPath(job,file,i,job.recordId);
+  await uploadPhoto(client,'fenix-maintenance',path,file);
+  const {error}=await client.from('fenix_maintenance_attachments').insert({
+   record_id:job.recordId,storage_path:path,filename:file.name.slice(0,240),
+   mime_type:file.type||'application/octet-stream',byte_size:file.size,uploaded_by:job.userId
+  });
+  if(error&&!duplicate(error))throw new Error('Falha ao registrar anexo '+file.name+': '+error.message);
+  job.uploaded.push(i);await saveJob(job);
+ }
+}
+let syncing=null;
+export async function syncJobs(client,userId){
+ if(syncing)return syncing;
+ syncing=(async()=>{
+  if(!client||!userId||!navigator.onLine)return {sent:0,pending:(await listJobs(userId)).length};
+  let sent=0;const errors=[];
+  const jobs=await listJobs(userId);
+  for(const job of jobs){
+   // Nunca tentar enviar registros de outro usuário nesta sessão.
+   if(job.userId!==userId)continue;
+   try{
+    if(job.kind==='fuel')await sendFuel(client,job);
+    else if(job.kind==='maintenance')await sendMaintenance(client,job);
+    else throw new Error('Tipo de registro desconhecido.');
+    await discardJob(job.id);sent++;
+   }catch(err){
+    job.lastError=err?.message||'Falha na sincronização';
+    await saveJob(job);
+    errors.push(job.lastError);
+    if(!navigator.onLine)break;
+   }
+  }
+  return {sent,pending:(await listJobs(userId)).length,errors};
+ })();
+ try{return await syncing}finally{syncing=null}
+}
