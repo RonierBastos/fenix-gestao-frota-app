@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { hasUnsentLocalData } from './driver-offline.js';
 
+// Mudanças no ícone do Android dependem de recompilação nativa, não de OTA.
 const OTA_ORIGIN = 'https://ronierbastos.github.io/fenix-gestao-frota-app/ota/';
 const SCHEMA = 1;
 const CHECK_INTERVAL_MS = 6*60*60*1000;
