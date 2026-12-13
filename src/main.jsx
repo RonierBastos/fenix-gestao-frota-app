@@ -197,6 +197,8 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const [catalogConfirmDelete,setCatalogConfirmDelete]=useState(null);
  const [formOpen,setFormOpen]=useState(false),[editingRecordId,setEditingRecordId]=useState(null),[selectedVehicle,setSelectedVehicle]=useState('all');
  const [dueExpanded,setDueExpanded]=useState(false),[duePage,setDuePage]=useState(1);
+ const [historySearch,setHistorySearch]=useState(''),[expandedHistoryIds,setExpandedHistoryIds]=useState(()=>new Set());
+ const toggleHistory=id=>setExpandedHistoryIds(previous=>{const next=new Set(previous);next.has(id)?next.delete(id):next.add(id);return next});
  const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
  const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',side:'none',next_due_km:'',next_due_date:'',cost:'',purchase_location:'',notes:'',kmManual:false,dateManual:false});
  const asOptional=n=>n===''||n===null||n===undefined?null:Number(n);
@@ -289,7 +291,18 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const currentDuePage=Math.min(duePage,duePageCount);
  const duePageRows=shown.slice((currentDuePage-1)*duePageSize,currentDuePage*duePageSize);
  useEffect(()=>{setDuePage(1)},[selectedVehicle]);
- const showRecords=records.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
+ const normalizedHistorySearch=historySearch.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const showRecords=records.filter(r=>{
+   if(!normalizedHistorySearch)return true;
+   const items=r.fenix_maintenance_record_items||[];
+   const vehicle=vehicles.find(v=>v.id===r.vehicle_id);
+   const text=[vehicle?.plate,vehicle?.model,r.performed_on,
+    r.performed_on?new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR'):'',
+    r.odometer,r.workshop,r.notes,
+    ...items.flatMap(ri=>[named(ri.item_id),ri.purchase_location,ri.notes])].filter(Boolean)
+    .join(' ').toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+   return text.includes(normalizedHistorySearch);
+ });
  const priceBRL=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const newPartsTotal=form.items.reduce((total,line)=>total+(Number(line.cost)||0),0);
  const newLabor=Number(form.labor_cost)||0;
@@ -763,11 +776,19 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     </div>}
    </div>
    <div className="panel">
-    <h2>Histórico de serviços e comprovantes</h2><p className="muted">Registros anteriores permanecem preservados. Anexe notas fiscais, fotos, PDFs, vídeos ou áudios a qualquer manutenção.</p>
-    {showRecords.length===0?<p className="muted">Nenhum serviço registrado.</p>:
+    <h2>Histórico de serviços e comprovantes</h2><p className="muted">Pesquise uma manutenção e consulte os detalhes, valores e anexos quando precisar.</p>
+    <div className="fenix-maint-history-search">
+     <Search size={17} aria-hidden="true"/>
+     <input type="search" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}
+      placeholder="Buscar por caminhão, item, oficina, data ou km..." aria-label="Pesquisar histórico de manutenções"/>
+     {historySearch&&<button type="button" className="secondary" onClick={()=>setHistorySearch('')}>Limpar</button>}
+    </div>
+    <p className="muted fenix-maint-history-count">{showRecords.length} {showRecords.length===1?'manutenção encontrada':'manutenções encontradas'}</p>
+    {showRecords.length===0?<p className="muted">{historySearch.trim()?'Nenhuma manutenção corresponde à pesquisa.':'Nenhum serviço registrado.'}</p>:
     <div className="fenix-maint-history">{showRecords.map(r=>{
      const recordFiles=attachments.filter(a=>a.record_id===r.id);
      const items=r.fenix_maintenance_record_items||[];
+     const detailsOpen=expandedHistoryIds.has(r.id);
      return <article key={r.id} className="fenix-maint-service-card">
       <header className="fenix-maint-service-header">
        <div className="fenix-maint-service-ident">
@@ -780,9 +801,15 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
          <span>{items.length} {items.length===1?'item':'itens'}</span>
         </div>
        </div>
-       {admin&&<button type="button" className="fenix-maint-service-edit" disabled={saving}
+       <div className="fenix-maint-history-actions">
+        <button type="button" className="secondary fenix-maint-details-toggle" aria-expanded={detailsOpen}
+         aria-controls={'fenix-maint-details-'+r.id} onClick={()=>toggleHistory(r.id)}>
+         {detailsOpen?'Menos informações':'Mais informações'}
+        </button>
+        {admin&&<button type="button" className="fenix-maint-service-edit" disabled={saving}
          title="Editar dados desta manutenção" aria-label={'Editar manutenção do '+vehicleNamed(r.vehicle_id)}
          onClick={()=>editRecord(r)}><Pencil size={14}/><span>Editar</span></button>}
+       </div>
       </header>
       <div className="fenix-maint-history-lines">
        {items.map(ri=><div key={ri.id} className="fenix-maint-history-item">
@@ -790,12 +817,13 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
         <div className="fenix-maint-item-detail"><span>Próxima: <b>{Number(ri.next_due_km).toLocaleString('pt-BR')} km</b></span>
          {ri.next_due_date&&<span>{new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR')}</span>}
         </div>
-        {(ri.purchase_location||ri.cost!=null)&&<div className="fenix-maint-item-extra">
+        {detailsOpen&&(ri.purchase_location||ri.cost!=null)&&<div className="fenix-maint-item-extra">
          {ri.purchase_location&&<span title={ri.purchase_location}>Compra: {ri.purchase_location}</span>}
          {ri.cost!=null&&<span>Peça: {priceBRL(ri.cost)}</span>}
         </div>}
        </div>)}
       </div>
+      {detailsOpen&&<div id={'fenix-maint-details-'+r.id} className="fenix-maint-history-details">
       <div className="fenix-maint-service-footer">
        {r.workshop&&<div className="fenix-maint-service-workshop">Oficina <strong>{r.workshop}</strong></div>}
        <div className="fenix-maint-history-cost">
@@ -845,6 +873,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
         })}
        </div>}
       </section>
+      </div>}
      </article>
     })}</div>}
 
