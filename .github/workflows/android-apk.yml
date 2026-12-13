@@ -40,12 +40,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Preparar SDK Android
-        uses: android-actions/setup-android@v3
-
       - name: Instalar SDK Android 17
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          SDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0"
 
       - name: Instalar dependências do aplicativo web
         run: npm install --no-audit --no-fund
