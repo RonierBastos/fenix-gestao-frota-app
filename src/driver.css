@@ -99,7 +99,7 @@
 /* Controles mobile: mesmo tema da administração, com seletor compacto. */
 .driver-header-theme{height:38px;width:38px;display:grid;place-items:center;border:1px solid var(--fx-border);border-radius:11px;background:var(--fx-surface-alt);color:var(--fx-orange);cursor:pointer;flex-shrink:0}
 .driver-header-theme:focus-visible,.driver-tank-toggle input:focus-visible{outline:3px solid rgba(255,96,0,.35);outline-offset:2px}
-.driver-month-caption{display:block;font-size:12px;color:var(--fx-muted);margin-top:5px;text-transform:capitalize}
+.driver-month-caption{display:block;font-size:12px;color:var(--fx-muted);margin-top:5px;text-transform:none}
 .driver-section-title>div{min-width:0}
 .driver-form label.driver-tank-toggle{display:flex;flex-flow:row wrap;align-items:center;gap:10px 13px;border:1px solid var(--fx-border);border-radius:12px;background:var(--fx-surface-alt);padding:14px 13px;min-height:78px;cursor:pointer}
 .driver-tank-copy{display:flex;flex-direction:column;gap:5px;flex:1 1 165px;min-width:0}
@@ -129,7 +129,7 @@
 .driver-monthly-icon{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;border-radius:14px;background:rgba(255,96,0,.12);color:var(--fx-orange)}
 .driver-monthly-header small{font-size:10px;font-weight:800;letter-spacing:1.2px;color:var(--fx-orange)}
 .driver-monthly-header h2{font-size:19px;margin:3px 0 2px;color:var(--fx-ink)}
-.driver-monthly-header p{font-size:11px;margin:0;color:var(--fx-muted);text-transform:capitalize}
+.driver-monthly-header p{font-size:11px;margin:0;color:var(--fx-muted);text-transform:none}
 .driver-monthly-panel .driver-average-hero{margin-top:0;padding:22px 22px 18px}
 .driver-monthly-panel .driver-average-hero strong{font-size:54px;line-height:1.15;margin:4px 0 0}
 .driver-monthly-panel .driver-average-hero strong.is-good{color:#18aa75}
