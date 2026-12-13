@@ -186,6 +186,8 @@ function maintenanceAlertKey(vehicle){
 function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const [catalog,setCatalog]=useState([]),[records,setRecords]=useState([]),[due,setDue]=useState([]),[vehicleRules,setVehicleRules]=useState([]);
  const [attachments,setAttachments]=useState([]),[newFiles,setNewFiles]=useState([]),[uploadingRecord,setUploadingRecord]=useState(null);
+ const [confirmAttachmentDelete,setConfirmAttachmentDelete]=useState(null),[deletingAttachment,setDeletingAttachment]=useState(null);
+ const [imagePreviews,setImagePreviews]=useState({});
  const [ruleItemId,setRuleItemId]=useState(null),[ruleVehicleId,setRuleVehicleId]=useState('');
  const [ruleForm,setRuleForm]=useState({interval_km:'',interval_months:'',alert_first_km:'2000',alert_second_km:'1000',alert_days:'30',requires_side:false});
  const [vehicleRuleForm,setVehicleRuleForm]=useState({interval_km:'',interval_months:'',alert_first_km:'',alert_second_km:'',alert_days:''});
@@ -246,6 +248,20 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   setCatalog(c.data||[]);setRecords(r.data||[]);setDue(d.data||[]);setVehicleRules(vr.data||[]);setAttachments(att.data||[]);
  }
  useEffect(()=>{refresh()},[client]);
+ useEffect(()=>{
+  if(!client){setImagePreviews({});return;}
+  let cancelled=false;
+  const images=attachments.filter(a=>a.mime_type?.startsWith('image/')).slice(0,60);
+  if(!images.length){setImagePreviews({});return}
+  client.storage.from('fenix-maintenance').createSignedUrls(images.map(a=>a.storage_path),900)
+   .then(({data,error})=>{
+     if(cancelled||error||!data)return;
+     const byPath={};
+     data.forEach((entry,index)=>{if(entry?.signedUrl)byPath[images[index].storage_path]=entry.signedUrl});
+     setImagePreviews(byPath);
+   }).catch(()=>{});
+  return()=>{cancelled=true};
+ },[client,attachments]);
  const named=id=>catalog.find(x=>x.id===id)?.name||'Item';
  const vehicleNamed=id=>vehicles.find(x=>x.id===id)?.plate||'Caminhão';
  const shown=due.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
@@ -407,6 +423,28 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   if(result.ok)notify(result.ok+' arquivo(s) anexado(s) à manutenção.');
   await refresh();
   if(result.fail.length)setError('Falha em alguns anexos: '+result.fail.join(' | '));
+ }
+
+ async function removeAttachment(attachment){
+  if(!admin||deletingAttachment||!attachment)return;
+  setDeletingAttachment(attachment.id);setError('');
+  const {data:removedPath,error:dbError}=await client.rpc('fenix_maintenance_remove_attachment',{
+   p_attachment_id:attachment.id
+  });
+  if(dbError){
+   setDeletingAttachment(null);
+   setError('Não foi possível excluir o anexo: '+dbError.message);
+   return;
+  }
+  // O metadado é removido antes porque o armazenamento só permite apagar arquivos não vinculados.
+  const {error:storageError}=await client.storage.from('fenix-maintenance').remove([removedPath]);
+  setDeletingAttachment(null);setConfirmAttachmentDelete(null);
+  await refresh();
+  if(storageError){
+   setError('O anexo foi retirado do histórico, mas não foi possível apagar o arquivo do armazenamento. '+storageError.message);
+  }else{
+   notify('Anexo excluído. A alteração ficou registrada na auditoria.');
+  }
  }
  async function openFile(attachment){
   setError('');
@@ -676,36 +714,90 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    </div>
    <div className="panel">
     <h2>Histórico de serviços e comprovantes</h2><p className="muted">Registros anteriores permanecem preservados. Anexe notas fiscais, fotos, PDFs, vídeos ou áudios a qualquer manutenção.</p>
-    {showRecords.length===0?<p className="muted">Nenhum serviço registrado.</p>:<div className="fenix-maint-history">{showRecords.map(r=><article key={r.id}>
-      <div><strong>{vehicleNamed(r.vehicle_id)}</strong><span>{new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR')} · {Number(r.odometer).toLocaleString('pt-BR')} km</span></div>
-      <div className="fenix-maint-history-lines">{(r.fenix_maintenance_record_items||[]).map(ri=>
-       <div key={ri.id} className="fenix-maint-history-item">
-         <strong>{named(ri.item_id)}{ri.side&&ri.side!=='none'?' ('+(sideLabel[ri.side]||ri.side)+')':''}</strong>
-         <span>Próxima troca: {Number(ri.next_due_km).toLocaleString('pt-BR')} km{ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):''}</span>
-         {ri.purchase_location&&<small>Comprado em: {ri.purchase_location}</small>}
-         {ri.cost!=null&&<small>Peça: {priceBRL(ri.cost)}</small>}
-       </div>)}</div>
-      {r.workshop&&<small>Responsável: {r.workshop}</small>}
-      {admin&&<div className="fenix-maint-history-edit"><button type="button" className="secondary" disabled={saving}
-       onClick={()=>editRecord(r)}><Pencil size={15}/> Editar manutenção</button></div>}
-      <div className="fenix-maint-history-cost">
-       <span>Peças: <strong>{priceBRL(recordPartsTotal(r))}</strong></span>
-       <span>Mão de obra: <strong>{priceBRL(r.labor_cost)}</strong></span>
-       <span>Total: <strong>{priceBRL(recordPartsTotal(r)+Number(r.labor_cost||0))}</strong></span>
+    {showRecords.length===0?<p className="muted">Nenhum serviço registrado.</p>:
+    <div className="fenix-maint-history">{showRecords.map(r=>{
+     const recordFiles=attachments.filter(a=>a.record_id===r.id);
+     const items=r.fenix_maintenance_record_items||[];
+     return <article key={r.id} className="fenix-maint-service-card">
+      <header className="fenix-maint-service-header">
+       <div className="fenix-maint-service-ident">
+        <div className="fenix-maint-service-plate">{vehicleNamed(r.vehicle_id)}</div>
+        <div className="fenix-maint-service-meta">
+         <span>{new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR')}</span>
+         <span aria-hidden="true">·</span>
+         <span>{Number(r.odometer).toLocaleString('pt-BR')} km</span>
+         <span aria-hidden="true">·</span>
+         <span>{items.length} {items.length===1?'item':'itens'}</span>
+        </div>
+       </div>
+       {admin&&<button type="button" className="fenix-maint-service-edit" disabled={saving}
+         title="Editar dados desta manutenção" aria-label={'Editar manutenção do '+vehicleNamed(r.vehicle_id)}
+         onClick={()=>editRecord(r)}><Pencil size={14}/><span>Editar</span></button>}
+      </header>
+      <div className="fenix-maint-history-lines">
+       {items.map(ri=><div key={ri.id} className="fenix-maint-history-item">
+        <strong>{named(ri.item_id)}{ri.side&&ri.side!=='none'?' · '+(sideLabel[ri.side]||ri.side):''}</strong>
+        <div className="fenix-maint-item-detail"><span>Próxima: <b>{Number(ri.next_due_km).toLocaleString('pt-BR')} km</b></span>
+         {ri.next_due_date&&<span>{new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR')}</span>}
+        </div>
+        {(ri.purchase_location||ri.cost!=null)&&<div className="fenix-maint-item-extra">
+         {ri.purchase_location&&<span title={ri.purchase_location}>Compra: {ri.purchase_location}</span>}
+         {ri.cost!=null&&<span>Peça: {priceBRL(ri.cost)}</span>}
+        </div>}
+       </div>)}
       </div>
-      <div className="fenix-maint-attachments">
-        {(attachments.filter(a=>a.record_id===r.id)).map(a=>
-          <button type="button" className="secondary fenix-maint-attachment-link" key={a.id} onClick={()=>openFile(a)}
-            title={'Abrir '+a.filename}>
-            <FileText size={14}/>{a.filename} <small>({fileSize(a.byte_size)})</small>
-          </button>)}
+      <div className="fenix-maint-service-footer">
+       {r.workshop&&<div className="fenix-maint-service-workshop">Oficina <strong>{r.workshop}</strong></div>}
+       <div className="fenix-maint-history-cost">
+        <span>Peças <strong>{priceBRL(recordPartsTotal(r))}</strong></span>
+        <span>Mão de obra <strong>{priceBRL(r.labor_cost)}</strong></span>
+        <span className="fenix-maint-history-total">Total <strong>{priceBRL(recordPartsTotal(r)+Number(r.labor_cost||0))}</strong></span>
+       </div>
+      </div>
+      <section className="fenix-maint-attachments" aria-label="Anexos da manutenção">
+       <div className="fenix-maint-attachments-heading">
+        <div><strong>Comprovantes e anexos</strong><small>{recordFiles.length} {recordFiles.length===1?'arquivo':'arquivos'}</small></div>
         <label className="fenix-maint-attach-existing">
-          <span>{uploadingRecord===r.id?'Enviando anexos…':'+ Anexar arquivos'}</span>
-          <input type="file" multiple disabled={!!uploadingRecord} accept="image/*,video/*,audio/*,.pdf,.heic,.m4a"
-            onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';attachToRecord(r.id,files)}}/>
+         <Plus size={14}/><span>{uploadingRecord===r.id?'Enviando…':'Adicionar arquivos'}</span>
+         <input type="file" multiple disabled={!!uploadingRecord} accept="image/*,video/*,audio/*,.pdf,.heic,.m4a"
+          onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';attachToRecord(r.id,files)}}/>
         </label>
-      </div>
-     </article>)}</div>}
+       </div>
+       {recordFiles.length>0&&<div className="fenix-maint-attachment-grid">
+        {recordFiles.map(a=>{
+         const isImage=a.mime_type?.startsWith('image/');
+         const isVideo=a.mime_type?.startsWith('video/');
+         const isAudio=a.mime_type?.startsWith('audio/');
+         const deleting=deletingAttachment===a.id;
+         return <div className="fenix-maint-attachment-card" key={a.id}>
+          <button type="button" className="fenix-maint-attachment-open" onClick={()=>openFile(a)}
+            title={'Abrir '+a.filename}>
+           <span className="fenix-maint-attachment-preview">
+            {isImage&&imagePreviews[a.storage_path]?
+             <img src={imagePreviews[a.storage_path]} alt="" loading="lazy"/>:
+             <FileText size={21}/>}
+           </span>
+           <span className="fenix-maint-attachment-info">
+            <strong title={a.filename}>{a.filename}</strong>
+            <small>{isImage?'Imagem':isVideo?'Vídeo':isAudio?'Áudio':a.mime_type==='application/pdf'?'PDF':'Arquivo'} · {fileSize(a.byte_size)}</small>
+           </span>
+          </button>
+          {admin&&<button type="button" className="fenix-maint-attachment-delete" disabled={!!deletingAttachment}
+            title={'Excluir '+a.filename} aria-label={'Excluir '+a.filename}
+            onClick={()=>setConfirmAttachmentDelete(a.id)}><Trash2 size={15}/></button>}
+          {confirmAttachmentDelete===a.id&&<div className="fenix-maint-attachment-confirm" role="group" aria-label="Confirmar exclusão do anexo">
+            <p>Excluir permanentemente este arquivo? Esta ação não poderá ser desfeita.</p>
+            <div><button type="button" className="secondary" disabled={deleting} onClick={()=>setConfirmAttachmentDelete(null)}>Cancelar</button>
+            <button type="button" className="primary fenix-maint-danger-button" disabled={deleting}
+             onClick={()=>removeAttachment(a)}>{deleting?'Excluindo…':'Excluir arquivo'}</button></div>
+          </div>}
+         </div>
+        })}
+       </div>}
+      </section>
+     </article>
+    })}</div>}
+
    </div>
  </section>;
 }
