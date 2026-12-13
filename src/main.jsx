@@ -204,6 +204,7 @@ function App(){
 
   const [alertSettings,setAlertSettings]=useState([]);
   const [persistentAlerts,setPersistentAlerts]=useState([]);
+  const persistentAlertsLoadSerialRef=useRef(0);
   const [persistentAlertEvents,setPersistentAlertEvents]=useState([]);
   const [alertActorNames,setAlertActorNames]=useState({});
   const [alertFuelingAudit,setAlertFuelingAudit]=useState([]);
@@ -443,6 +444,17 @@ function App(){
    if(error){console.warn('Atualização dos veículos:',error.message);return;}
    setVehicles(data||[]);
  }
+ async function loadAlertCaseSummaries(){
+   if(!supabase||!session?.user?.id)return;
+   const serial=++persistentAlertsLoadSerialRef.current;
+   const {data,error}=await supabase.from('fenix_fuel_alert_cases')
+     .select('id,fueling_id,vehicle_id,driver_id,kind,status,severity,title,description,observed_average,first_detected_at,resolved_at')
+     .order('first_detected_at',{ascending:false}).limit(800);
+   if(serial!==persistentAlertsLoadSerialRef.current)return;
+   if(error){setPersistentAlertError(error.message);return;}
+   setPersistentAlerts(data||[]);
+   setPersistentAlertError('');
+ }
  async function loadPersistentAlerts(){
    if(!supabase||!session?.user?.id)return;
    const [cases,events,actors,changes]=await Promise.all([
@@ -453,6 +465,8 @@ function App(){
    ]);
    if(cases.error||events.error){setPersistentAlertError(cases.error?.message||events.error?.message);return;}
    setPersistentAlertError('');
+   // Não deixar uma consulta anterior à sincronização sobrescrever os dados novos.
+   persistentAlertsLoadSerialRef.current++;
    setPersistentAlerts(cases.data||[]);
    setPersistentAlertEvents(events.data||[]);
    if(!actors.error)setAlertActorNames(Object.fromEntries((actors.data||[]).map(p=>[p.id,p.full_name])));
@@ -805,17 +819,18 @@ function App(){
    if(!supabase||!session?.user?.id){setLiveSyncStatus('offline');return;}
    let active=true,timerToRefresh=null;
    // Atualizações frequentes não devem sobrescrever parâmetros que o administrador está digitando.
-   const syncAll=()=>{if(active){loadFuelings();loadVehicles();loadAlertReads();}};
+   const syncAll=()=>{if(active){loadFuelings();loadVehicles();loadAlertReads();loadAlertCaseSummaries();}};
    const syncFuelings=()=>{
      if(!active)return;
      clearTimeout(timerToRefresh);
-     timerToRefresh=setTimeout(()=>{if(active)loadFuelings();},180);
+     timerToRefresh=setTimeout(()=>{if(active){loadFuelings();loadAlertCaseSummaries();}},180);
    };
    const channel=supabase.channel('fenix-monitor-'+session.user.id)
      .on('postgres_changes',{event:'*',schema:'public',table:'fuelings'},syncFuelings)
      .on('postgres_changes',{event:'*',schema:'public',table:'vehicles'},()=>{if(active)loadVehicles();})
      .on('postgres_changes',{event:'*',schema:'public',table:'fenix_fuel_alert_settings'},()=>{if(active)loadAlertSettings();})
      .on('postgres_changes',{event:'*',schema:'public',table:'fenix_alert_reads'},()=>{if(active)loadAlertReads();})
+     .on('postgres_changes',{event:'*',schema:'public',table:'fenix_fuel_alert_cases'},()=>{if(active)loadAlertCaseSummaries();})
      .subscribe(status=>{
        if(!active)return;
        setLiveSyncStatus(status==='SUBSCRIBED'?'live':'reconnecting');
@@ -883,8 +898,20 @@ function App(){
  }
   async function openFuelingPhoto(path,label){if(!path){notify('Esta foto não tem caminho registrado.');return}setPhotoLoading(true);try{const {data,error}=await supabase.storage.from('abastecimentos').createSignedUrl(path,300);if(error)throw error;setPhotoPreview({url:data.signedUrl,label})}catch(error){notify('Não foi possível abrir a foto: '+(error.message||'erro desconhecido'))}finally{setPhotoLoading(false)}}
   useEffect(()=>{if(supabase&&session&&(page==='Abastecimentos'||page==='Painel'||page==='Veículos'||page==='Alertas'))loadFuelings()},[session?.user?.id,page]);
- useEffect(()=>{if(supabase&&session?.user?.id&&page==='Alertas')loadPersistentAlerts()},[session?.user?.id,page,newFuelingRevision]);
- useEffect(()=>{if(supabase&&session?.user?.id&&page==='Alertas')loadPersistentAlerts()},[fuelings,alertSettings]);
+ useEffect(()=>{
+   // O contador da barra lateral precisa existir desde o login, sem abrir a página Alertas.
+   persistentAlertsLoadSerialRef.current++;
+   if(!supabase||!session?.user?.id){setPersistentAlerts([]);return;}
+   loadAlertCaseSummaries();
+ },[session?.user?.id]);
+ useEffect(()=>{
+   if(!supabase||!session?.user?.id)return;
+   if(page==='Alertas')loadPersistentAlerts();
+ },[session?.user?.id,page]);
+ useEffect(()=>{
+   if(!supabase||!session?.user?.id||page!=='Alertas')return;
+   loadPersistentAlerts();
+ },[newFuelingRevision,alertSettings]);
 
  useEffect(()=>{if(supabase&&session)loadVehicles()},[session?.user?.id]);
  useEffect(()=>{
