@@ -196,6 +196,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const [catalogEditId,setCatalogEditId]=useState(null),[catalogEditName,setCatalogEditName]=useState(''),[catalogEditDescription,setCatalogEditDescription]=useState('');
  const [catalogConfirmDelete,setCatalogConfirmDelete]=useState(null);
  const [formOpen,setFormOpen]=useState(false),[editingRecordId,setEditingRecordId]=useState(null),[selectedVehicle,setSelectedVehicle]=useState('all');
+ const [dueExpanded,setDueExpanded]=useState(true),[duePage,setDuePage]=useState(1);
  const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
  const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',side:'none',next_due_km:'',next_due_date:'',cost:'',purchase_location:'',notes:'',kmManual:false,dateManual:false});
  const asOptional=n=>n===''||n===null||n===undefined?null:Number(n);
@@ -264,7 +265,30 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  },[client,attachments]);
  const named=id=>catalog.find(x=>x.id===id)?.name||'Item';
  const vehicleNamed=id=>vehicles.find(x=>x.id===id)?.plate||'Caminhão';
- const shown=due.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
+ const shown=useMemo(()=>{
+   const levels={overdue:0,upcoming_1000:1,upcoming_2000:2,ok:3};
+   const proximity=x=>{
+    const rule=getRule(x.item_id,x.vehicle_id);
+    const km=Number(x.remaining_km);
+    const days=x.remaining_days==null?Infinity:Number(x.remaining_days);
+    const kmRange=Math.max(1,Number(rule?.alert_first_km)||2000);
+    const daysRange=Math.max(1,Number(rule?.alert_days)||30);
+    // O menor prazo relativo à antecedência cadastrada determina a urgência.
+    return Math.min(Number.isFinite(km)?km/kmRange:Infinity,days/daysRange);
+   };
+   return due.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle)
+    .sort((a,b)=>(levels[a.status]??3)-(levels[b.status]??3)
+      ||proximity(a)-proximity(b)
+      ||Number(a.remaining_km)-Number(b.remaining_km)
+      ||String(a.plate).localeCompare(String(b.plate),'pt-BR')
+      ||String(a.item_name).localeCompare(String(b.item_name),'pt-BR')
+      ||String(a.side).localeCompare(String(b.side)));
+  },[due,selectedVehicle,catalog,vehicleRules]);
+ const duePageSize=10;
+ const duePageCount=Math.max(1,Math.ceil(shown.length/duePageSize));
+ const currentDuePage=Math.min(duePage,duePageCount);
+ const duePageRows=shown.slice((currentDuePage-1)*duePageSize,currentDuePage*duePageSize);
+ useEffect(()=>{setDuePage(1)},[selectedVehicle]);
  const showRecords=records.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
  const priceBRL=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const newPartsTotal=form.items.reduce((total,line)=>total+(Number(line.cost)||0),0);
@@ -701,16 +725,42 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
    </div>
    <div className="panel">
-    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A manutenção mais recente atualiza cada item e lado. O prazo por tempo é reiniciado a partir da nova data do serviço, conforme a regra de meses, sem herdar o vencimento antigo.</p></div>
-     <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}><option value="all">Todos os caminhões</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select>
+    <div className="fenix-maint-head fenix-maint-due-head">
+     <div className="fenix-maint-due-title">
+      <h2>Próximas trocas por item</h2>
+      <p className="muted">Em ordem de urgência: vencidas primeiro, depois as mais próximas do limite por km ou data. Até 10 itens por página.</p>
+     </div>
+     <div className="fenix-maint-due-actions">
+      <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}>
+       <option value="all">Todos os caminhões</option>
+       {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
+      </select>
+      <button type="button" className="secondary fenix-maint-due-toggle"
+       aria-expanded={dueExpanded} aria-controls="fenix-maint-due-content"
+       onClick={()=>setDueExpanded(value=>!value)}>
+       {dueExpanded?'Ocultar':'Mostrar'} <span aria-hidden="true">{dueExpanded?'▴':'▾'}</span>
+      </button>
+     </div>
     </div>
+    <div id="fenix-maint-due-content" hidden={!dueExpanded}>
     {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
-    <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM DA MANUTENÇÃO</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{shown.map(x=><tr key={x.record_id+'-'+x.item_id+'-'+x.side}>
+    <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM DA MANUTENÇÃO</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{duePageRows.map(x=><tr key={x.record_id+'-'+x.item_id+'-'+x.side}>
       <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}{x.side!=='none'&&<small>Lado {sideLabel[x.side]||x.side}</small>}</td><td>{Number(x.service_km).toLocaleString('pt-BR')}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
       <td>{Number(x.next_due_km).toLocaleString('pt-BR')} km <small>{Number(x.remaining_km).toLocaleString('pt-BR')} km restantes</small></td>
       <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}<small>{x.next_due_date?'Contado da manutenção registrada':''}</small></td>
       <td><span className={'fenix-maint-status '+x.status}>{statusLabel[x.status]}</span></td>
      </tr>)}</tbody></table></div>}
+    {!loading&&shown.length>0&&<div className="fenix-maint-due-pagination">
+      <small>Exibindo {(currentDuePage-1)*duePageSize+1}–{Math.min(currentDuePage*duePageSize,shown.length)} de {shown.length} itens</small>
+      <div className="fenix-maint-due-page-controls">
+       <button type="button" className="secondary" disabled={currentDuePage===1}
+        onClick={()=>setDuePage(p=>Math.max(1,p-1))}>Anterior</button>
+       <span>Página {currentDuePage} de {duePageCount}</span>
+       <button type="button" className="secondary" disabled={currentDuePage===duePageCount}
+        onClick={()=>setDuePage(p=>Math.min(duePageCount,p+1))}>Próxima</button>
+      </div>
+    </div>}
+    </div>
    </div>
    <div className="panel">
     <h2>Histórico de serviços e comprovantes</h2><p className="muted">Registros anteriores permanecem preservados. Anexe notas fiscais, fotos, PDFs, vídeos ou áudios a qualquer manutenção.</p>
