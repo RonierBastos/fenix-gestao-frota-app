@@ -203,6 +203,11 @@ function App(){
   const [assigningFuelingDriver,setAssigningFuelingDriver]=useState(false);
 
   const [alertSettings,setAlertSettings]=useState([]);
+  const [persistentAlerts,setPersistentAlerts]=useState([]);
+  const [persistentAlertEvents,setPersistentAlertEvents]=useState([]);
+  const [persistentAlertError,setPersistentAlertError]=useState('');
+  const [alertHistoryFilter,setAlertHistoryFilter]=useState('ativos');
+  const [reviewingCase,setReviewingCase]=useState(null);
   const [whatsappAlertsOptIn,setWhatsappAlertsOptIn]=useState(false);
   const [whatsappAlertsSaving,setWhatsappAlertsSaving]=useState(false);
   const [whatsappAlertsError,setWhatsappAlertsError]=useState('');
@@ -433,6 +438,25 @@ function App(){
    if(error){console.warn('Atualização dos veículos:',error.message);return;}
    setVehicles(data||[]);
  }
+ async function loadPersistentAlerts(){
+   if(!supabase||!session?.user?.id)return;
+   const [cases,events]=await Promise.all([
+     supabase.from('fenix_fuel_alert_cases').select('*').order('first_detected_at',{ascending:false}).limit(800),
+     supabase.from('fenix_fuel_alert_case_events').select('*').order('happened_at',{ascending:false}).limit(1000)
+   ]);
+   if(cases.error||events.error){setPersistentAlertError(cases.error?.message||events.error?.message);return;}
+   setPersistentAlertError('');
+   setPersistentAlerts(cases.data||[]);
+   setPersistentAlertEvents(events.data||[]);
+ }
+ async function markCaseInReview(id){
+   if(!supabase||reviewingCase)return;
+   setReviewingCase(id);
+   const {error}=await supabase.rpc('fenix_review_fuel_alert',{p_case_id:id});
+   setReviewingCase(null);
+   if(error)notify('Não foi possível colocar o alerta em análise: '+error.message);
+   else{notify('Alerta em análise. Uma correção que normalize os dados o resolverá automaticamente.');await loadPersistentAlerts()}
+ }
  async function loadFuelings(){
    if(!supabase||!session)return;
    const serial=++fuelingLoadSerialRef.current;
@@ -535,7 +559,7 @@ function App(){
 
   // Alertas informativos calculados com lançamentos reais; Arla-32 não entra no km/L.
   // Um tanque parcial pode distorcer o valor aparente: isso NÃO comprova falha mecânica.
-  const alertEvents=useMemo(()=>{
+  const calculatedAlertEvents=useMemo(()=>{
     const results=[];
     const fuelTypes=['Diesel S10','Diesel S500','Gasolina','Etanol','GNV'];
     for(const vehicle of vehicles){
@@ -577,6 +601,25 @@ function App(){
     }
     return results.sort((a,b)=>b.date-a.date);
   },[vehicles,fuelings,alertSettings]);
+  const alertEvents=useMemo(()=>{
+    const detected=new Map(calculatedAlertEvents.map(a=>[String(a.id)+':'+a.kind,a]));
+    return persistentAlerts.filter(c=>c.status!=='resolved').map(c=>{
+      const old=detected.get(String(c.fueling_id)+':'+c.kind);
+      const fueling=fuelings.find(f=>String(f.id)===String(c.fueling_id));
+      const vehicle=vehicles.find(v=>v.id===c.vehicle_id);
+      return {
+       ...(old||{}),id:String(c.fueling_id),kind:c.kind,caseId:c.id,
+       status:c.status,severity:c.severity,title:c.title,message:c.description,
+       plate:vehicle?.plate||'Veículo',vehicleId:c.vehicle_id,
+       date:new Date(fuelingTime(fueling||{})||c.first_detected_at),
+       fuelType:fueling?.fuel_type||'—',
+       oldKm:old?.oldKm??Number(fueling?.odometer||0),
+       newKm:old?.newKm??Number(fueling?.odometer||0),
+       average:c.observed_average==null?undefined:Number(c.observed_average),
+       limit:old?.limit
+      };
+    }).sort((a,b)=>b.date-a.date);
+  },[persistentAlerts,calculatedAlertEvents,fuelings,vehicles]);
   // O botão de cada alerta identifica o registro por ID, não por posição na lista.
   // Assim a conferência continua apontando para o abastecimento correto após atualizações ao vivo.
   const detailFueling=selectedAlertFueling
@@ -825,6 +868,9 @@ function App(){
  }
   async function openFuelingPhoto(path,label){if(!path){notify('Esta foto não tem caminho registrado.');return}setPhotoLoading(true);try{const {data,error}=await supabase.storage.from('abastecimentos').createSignedUrl(path,300);if(error)throw error;setPhotoPreview({url:data.signedUrl,label})}catch(error){notify('Não foi possível abrir a foto: '+(error.message||'erro desconhecido'))}finally{setPhotoLoading(false)}}
   useEffect(()=>{if(supabase&&session&&(page==='Abastecimentos'||page==='Painel'||page==='Veículos'||page==='Alertas'))loadFuelings()},[session?.user?.id,page]);
+ useEffect(()=>{if(supabase&&session?.user?.id&&page==='Alertas')loadPersistentAlerts()},[session?.user?.id,page,newFuelingRevision]);
+ useEffect(()=>{if(supabase&&session?.user?.id&&page==='Alertas')loadPersistentAlerts()},[fuelings,alertSettings]);
+
  useEffect(()=>{if(supabase&&session)loadVehicles()},[session?.user?.id]);
  useEffect(()=>{
    knownFuelingIdsRef.current=null;
@@ -1711,7 +1757,7 @@ function App(){
      <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Central de Alertas</h1>
        <p className="muted">Abastecimentos e manutenções organizados em áreas separadas para facilitar a conferência.</p>
      </div>
-     <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();loadVehicles();loadAlertReads();}}>Atualizar</button>
+     <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();loadVehicles();loadAlertReads();loadPersistentAlerts();}}>Atualizar</button>
    </div>
    {(isFuelingAdmin||isManager)&&<div className="fenix-whatsapp-alert-preference">
       <div><b>WhatsApp — opção de recebimento</b>
@@ -1760,7 +1806,7 @@ function App(){
    </div>}
    {alertCategory==='abastecimentos'&&<div className="fenix-alert-section" aria-label="Alertas de abastecimentos">
    <div className="fenix-alert-stats">
-     <div className="panel"><small>Ocorrências no histórico</small><strong>{alertEvents.length}</strong></div>
+     <div className="panel"><small>Alertas pendentes/em análise</small><strong>{alertEvents.length}</strong></div>
      <div className="panel"><small>Quilometragem irregular</small><strong>{alertEvents.filter(a=>a.kind==='km').length}</strong></div>
      <div className="panel"><small>Consumo excessivo (km/L baixo)</small><strong>{alertEvents.filter(a=>a.kind==='high-consumption').length}</strong></div>
      <div className="panel"><small>Consumo anormalmente baixo (km/L alto)</small><strong>{alertEvents.filter(a=>a.kind==='unusually-low-consumption').length}</strong></div>
@@ -1810,7 +1856,7 @@ function App(){
      <p className="fenix-alert-footnote">Somente administradores podem alterar os limites. Os avisos são indicativos; tanque parcial, quilometragem ou abastecimento ausente podem distorcer o km/L. <strong>Alterar estes parâmetros não exclui abastecimentos nem muda a regra independente de média ajustada do SQZ0G45 (acima de 15 km/L).</strong></p>
    </div>
    <div className="panel">
-     <div className="panel-heading"><div><h2>Ocorrências identificadas</h2>
+     <div className="panel-heading"><div><h2>Ocorrências pendentes e em análise</h2>
        <p>Comparação entre abastecimentos consecutivos do mesmo veículo; Arla-32 não participa do cálculo de km/L.</p>
      </div></div>
      <div className="filters fenix-alert-filter">
@@ -1837,13 +1883,15 @@ function App(){
            </span>
            <div className="fenix-alert-item-body">
              <strong>{item.plate} · {item.title}</strong>
+             <span className={'fenix-case-status is-'+item.status}>{item.status==='in_review'?'🟡 Em análise':'🔴 Pendente'}</span>
              <p>{item.message}</p>
              <small>{item.date.toLocaleString('pt-BR')} · {item.fuelType} ·
                {item.oldKm.toLocaleString('pt-BR')} → {item.newKm.toLocaleString('pt-BR')} km
-               {item.average!==undefined&&<> · <b>{formatKmL(item.average)}</b> · Limite: {formatKmL(item.limit)}</>}
+               {item.average!==undefined&&<> · <b>{formatKmL(item.average)}</b>{Number.isFinite(item.limit)&&<> · Limite: {formatKmL(item.limit)}</>}</>}
              </small>
            </div>
            <div className="fenix-alert-actions">
+             {item.status==='pending'&&(isFuelingAdmin||isManager)&&<button type="button" className="secondary" disabled={!!reviewingCase} onClick={()=>markCaseInReview(item.caseId)}>Colocar em análise</button>}
              <button type="button" className="secondary fenix-alert-toggle-read"
                disabled={!alertReadsReady||alertReadBusy}
                onClick={()=>markAlertRead(fuelingAlertKey(item),!readAlertKeys.has(fuelingAlertKey(item)))}>
@@ -1853,7 +1901,36 @@ function App(){
            </div>
          </article>)}
        </div>}
-     <p className="fenix-alert-footnote">Os alertas são recalculados quando os parâmetros ou os abastecimentos mudam. Não são exclusões, penalidades nem diagnósticos. Marcar como lido apenas confirma a visualização e não significa que o problema foi resolvido.</p>
+     <p className="fenix-alert-footnote">Alertas persistentes são recalculados após alterações de abastecimento ou dos limites. Uma correção que normalize o problema marca a ocorrência como resolvida automaticamente e mantém a trilha de auditoria. Marcar como lido não significa resolver.</p>
+   <div className="panel fenix-alert-case-history">
+     <div className="panel-heading"><div><h2>Histórico permanente de alertas</h2>
+       <p>Ocorrências não são apagadas após correções. Veja quando surgiram, quem iniciou a análise e quando foram resolvidas.</p>
+     </div></div>
+     {persistentAlertError&&<p role="alert" className="muted">Falha ao consultar histórico: {persistentAlertError}</p>}
+     <div className="fenix-case-history-filters">
+       <button type="button" className={alertHistoryFilter==='ativos'?'selected':''} onClick={()=>setAlertHistoryFilter('ativos')}>Pendentes e em análise</button>
+       <button type="button" className={alertHistoryFilter==='resolvidos'?'selected':''} onClick={()=>setAlertHistoryFilter('resolvidos')}>Resolvidos ({persistentAlerts.filter(c=>c.status==='resolved').length})</button>
+       <button type="button" className={alertHistoryFilter==='todos'?'selected':''} onClick={()=>setAlertHistoryFilter('todos')}>Todos</button>
+     </div>
+     <div className="fenix-case-history-list">
+       {persistentAlerts.filter(c=>(alertHistoryFilter==='todos'||(alertHistoryFilter==='resolvidos'?c.status==='resolved':c.status!=='resolved'))&&(alertVehicleFilter==='Todos'||c.vehicle_id===alertVehicleFilter)).slice(0,100).map(c=>{
+         const vehicle=vehicles.find(v=>v.id===c.vehicle_id);
+         const changes=persistentAlertEvents.filter(e=>e.case_id===c.id);
+         const last=changes[0];
+         return <article className="fenix-case-history-item" key={c.id}>
+           <div><b>{vehicle?.plate||'Veículo'} · {c.title}</b>
+             <span className={'fenix-case-status is-'+c.status}>{c.status==='resolved'?'🟢 Resolvido':c.status==='in_review'?'🟡 Em análise':'🔴 Pendente'}</span></div>
+           <small>Detectado: {new Date(c.first_detected_at).toLocaleString('pt-BR')}
+            {c.resolved_at&&' · Resolvido: '+new Date(c.resolved_at).toLocaleString('pt-BR')}</small>
+           <p>{c.status==='resolved'?(c.resolution_reason||'Normalizado automaticamente.'):c.description}</p>
+           <small>Última movimentação: {last?(({'detected':'Detectado','in_review':'Em análise','resolved':'Resolvido automaticamente','reopened':'Reaberto'})[last.action]||last.action):'Sem movimentações'}
+             {last?.happened_at&&' · '+new Date(last.happened_at).toLocaleString('pt-BR')}
+             {last?.actor_id&&' · Responsável: '+(fuelingDriverOptions.find(x=>x.id===last.actor_id)?.full_name||'Usuário do sistema')}</small>
+         </article>;
+       })}
+       {!persistentAlerts.some(c=>(alertHistoryFilter==='todos'||(alertHistoryFilter==='resolvidos'?c.status==='resolved':c.status!=='resolved'))&&(alertVehicleFilter==='Todos'||c.vehicle_id===alertVehicleFilter))&&<p className="muted">Nenhum registro para os filtros selecionados.</p>}
+     </div>
+   </div>
    </div>
    </div>}
    {alertCategory==='manutencoes'&&<div className="fenix-alert-section" aria-label="Alertas de manutenções">
