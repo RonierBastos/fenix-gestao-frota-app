@@ -101,7 +101,7 @@ export default function DriverMaintenance({client,vehicles,allowedVehicleIds}){
     <option value="">Selecione</option>{allowed.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
    <div className="driver-maint-two"><label>Data<input type="date" required value={form.performed_on} onChange={e=>changeMain('performed_on',e.target.value)}/></label>
    <label>KM da manutenção<input type="number" min="0" required value={form.odometer} onChange={e=>changeMain('odometer',e.target.value)}/></label></div>
-   <label>Oficina<input value={form.workshop} onChange={e=>changeMain('workshop',e.target.value)} placeholder="Nome da oficina"/></label>
+   <label>Nome da Oficina / Responsável<input value={form.workshop} onChange={e=>changeMain('workshop',e.target.value)} placeholder="Nome da oficina ou responsável"/></label>
    {form.items.map((line,index)=>{
     const item=items.find(i=>i.id===line.item_id);
     return <div className="driver-maint-line" key={line.key}>
