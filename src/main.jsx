@@ -1018,7 +1018,30 @@ function App(){
    return()=>{cancelled=true};
  },[session?.user?.id,driverCanEditOnce]);
  useEffect(()=>{if(!supabase){setAuthReady(true);return} supabase.auth.getSession().then(async({data})=>{setSession(data.session);if(data.session) await loadProfile(data.session.user.id);setAuthReady(true)});const {data:{subscription}}=supabase.auth.onAuthStateChange(async(event,s)=>{if(event==='PASSWORD_RECOVERY')setRecoveringPassword(true);setSession(s);if(s){await loadProfile(s.user.id)}else setProfile(null)});return()=>subscription.unsubscribe()},[]);
- async function loadProfile(uid){const {data}=await supabase.from('profiles').select('*').eq('id',uid).maybeSingle();setProfile(data||null)}
+ async function loadProfile(uid){
+    const cacheKey='fenix-offline-driver-profile:'+uid;
+    let cached=null;
+    try{cached=JSON.parse(localStorage.getItem(cacheKey)||'null')}catch{}
+    // A cópia local só habilita preencher rascunhos. Toda gravação ainda é autorizada pelo Supabase.
+    if(!navigator.onLine){
+      setProfile(cached?.role==='driver'&&cached.active?cached:null);return;
+    }
+    try{
+      const {data,error}=await supabase.from('profiles').select('*').eq('id',uid).maybeSingle();
+      if(error)throw error;
+      setProfile(data||null);
+      try{
+       if(data?.role==='driver'&&data.active){
+        const {id,full_name,role,active,permissions,phone,avatar_path,job_title}=data;
+        localStorage.setItem(cacheKey,JSON.stringify({id,full_name,role,active,permissions,phone,avatar_path,job_title}));
+       }else localStorage.removeItem(cacheKey);
+      }catch{}
+    }catch(error){
+      console.warn('Não foi possível carregar perfil:',error.message);
+      if(!navigator.onLine&&cached?.role==='driver'&&cached.active)setProfile(cached);
+      else setProfile(null);
+    }
+  }
  // Permissão vem exclusivamente do Supabase; nomes e e-mails não concedem privilégios.
  useEffect(()=>{
    let active=true;
