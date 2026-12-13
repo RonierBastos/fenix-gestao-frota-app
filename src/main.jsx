@@ -196,7 +196,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const [catalogEditId,setCatalogEditId]=useState(null),[catalogEditName,setCatalogEditName]=useState(''),[catalogEditDescription,setCatalogEditDescription]=useState('');
  const [catalogConfirmDelete,setCatalogConfirmDelete]=useState(null);
  const [formOpen,setFormOpen]=useState(false),[editingRecordId,setEditingRecordId]=useState(null),[selectedVehicle,setSelectedVehicle]=useState('all');
- const [dueExpanded,setDueExpanded]=useState(true),[duePage,setDuePage]=useState(1);
+ const [dueExpanded,setDueExpanded]=useState(false),[duePage,setDuePage]=useState(1);
  const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
  const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',side:'none',next_due_km:'',next_due_date:'',cost:'',purchase_location:'',notes:'',kmManual:false,dateManual:false});
  const asOptional=n=>n===''||n===null||n===undefined?null:Number(n);
