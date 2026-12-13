@@ -245,7 +245,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   setForm({vehicle_id:vehicle,performed_on:localToday(),odometer:String(vehicles.find(x=>x.id===vehicle)?.odometer||''),
    workshop:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
  }
- const statusLabel={overdue:'Vencida',upcoming_1000:'Até 1.000 km',upcoming_2000:'Até 2.000 km / prazo próximo',ok:'Em dia'};
+ const statusLabel={overdue:'Vencida',upcoming_1000:'Faltam até 1.000 km',upcoming_2000:'Faltam até 2.000 km / 30 dias',ok:'Em dia'};
  return <section className="content fenix-maintenance-page">
    <div className="page-heading">
     <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Manutenções</h1>
@@ -293,14 +293,14 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
    </div>
    <div className="panel">
-    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A última troca atualiza o próximo km; se não houver nova data, o prazo anterior permanece válido. Alertas aos 2.000 km, 1.000 km e vencimento.</p></div>
+    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A última troca atualiza o próximo km. Sem nova data, permanece o prazo anterior. Alertas: faltam 2.000 km, faltam 1.000 km e vencido; aviso por data nos últimos 30 dias.</p></div>
      <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}><option value="all">Todos os caminhões</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select>
     </div>
     {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
     <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{shown.map(x=><tr key={x.record_id+'-'+x.item_id}>
       <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
       <td>{Number(x.next_due_km).toLocaleString('pt-BR')} km <small>{Number(x.remaining_km).toLocaleString('pt-BR')} km restantes</small></td>
-      <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}</td>
+      <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}<small>{x.next_due_date?'Prazo ativo, inclusive se herdado da troca anterior':''}</small></td>
       <td><span className={'fenix-maint-status '+x.status}>{statusLabel[x.status]}</span></td>
      </tr>)}</tbody></table></div>}
    </div>
@@ -2130,7 +2130,7 @@ function App(){
     <div className="fenix-alert-stats fenix-maintenance-stats">
       <div className="panel"><small>Alertas de manutenção</small><strong>{maintenanceAttention.length}</strong></div>
       <div className="panel"><small>Vencidas</small><strong>{maintenanceAttention.filter(v=>v.status==='Vencida').length}</strong></div>
-      <div className="panel"><small>Próximas</small><strong>{maintenanceAttention.filter(v=>v.status==='Manutenção próxima').length}</strong></div>
+      <div className="panel"><small>Próximas</small><strong>{maintenanceAttention.filter(v=>['Até 1.000 km','Até 2.000 km / prazo próximo','Manutenção próxima'].includes(v.status)).length}</strong></div>
     </div>
     <div className="panel">
       <div className="panel-heading"><div><h2>Manutenções próximas e vencidas</h2>
