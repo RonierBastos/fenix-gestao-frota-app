@@ -4,7 +4,7 @@ import './driver.css';
 import DriverMaintenance from './DriverMaintenance.jsx';
 import DriverPhotoPicker from './DriverPhotoPicker.jsx';
 import OfflineQueueStatus from './OfflineQueueStatus.jsx';
-import {queueJob} from './driver-offline.js';
+import {queueJob,storeDraft,loadDraft,clearDraft} from './driver-offline.js';
 
 const fuelOptions=['Diesel S10','Diesel S500','Arla-32','Gasolina','Etanol','GNV'];
 const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'partial',notes:'',correction_reason:''});
@@ -265,16 +265,20 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    setWhatsappSaving(false);
  }
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
- const startNew=()=>{
+ const startNew=async()=>{
   if(!allowedVehicles.length){setMessage('Nenhum caminhão autorizado para novos abastecimentos. Solicite a vinculação ao administrador.');setTab('history');return;}
-  const f=fresh();
-  if(vehicleId!=='all'&&allowedVehicleIds.includes(vehicleId)){
+  let draft=null;
+  try{draft=await loadDraft(session.user.id,'fuel')}catch(err){setMessage('Não foi possível recuperar o rascunho: '+err.message)}
+  const f=draft?.form||fresh();
+  if(!draft&&vehicleId!=='all'&&allowedVehicleIds.includes(vehicleId)){
     f.vehicle_id=vehicleId;
     f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';
     if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';
   }
-  setForm(f);setEditRecord(null);setReceipt(null);setOdometerPhoto(null);setMessage('');setFormOpen(true)
-};
+  setForm(f);setEditRecord(null);setReceipt(draft?.receipt||null);setOdometerPhoto(draft?.odometerPhoto||null);
+  setMessage(draft?'Rascunho e fotos recuperados deste aparelho.':'');
+  setFormOpen(true);
+ };
  const startEdit=f=>{
   if(f.created_by!==session.user.id||!canEditOnce||usedEdits.has(String(f.id))||!editWithinFiveDays(f)){setMessage('O prazo de 5 dias ou a edição única deste abastecimento já terminou.');return;}
   setEditRecord(f);setReceipt(null);setOdometerPhoto(null);setMessage('');
@@ -282,6 +286,16 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   setFormOpen(true);
  };
  const change=(key,value)=>setForm(f=>({...f,[key]:value,...(key==='liters'||key==='unit_price'?{total_amount:(Number(key==='liters'?value:f.liters)*Number(key==='unit_price'?value:f.unit_price)||0).toFixed(2)}:{})}));
+ useEffect(()=>{
+  if(!formOpen||editRecord||!session?.user?.id)return;
+  const pristine=!form.vehicle_id&&!form.odometer&&!form.liters&&!form.station&&!form.unit_price&&!receipt&&!odometerPhoto;
+  if(pristine)return;
+  const timer=setTimeout(()=>{
+   storeDraft(session.user.id,'fuel',{form,receipt,odometerPhoto})
+    .catch(err=>setMessage('Falha ao guardar rascunho neste aparelho: '+err.message));
+  },700);
+  return()=>clearTimeout(timer);
+ },[session?.user?.id,formOpen,editRecord,form,receipt,odometerPhoto]);
  const save=async(e)=>{
   e.preventDefault();setMessage('');
   const count=Number(form.liters),unit=Number(form.unit_price),total=Number(form.total_amount);
@@ -299,6 +313,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      tank_fill_status:form.tank_fill_status,full_tank:form.tank_fill_status==='full',notes:form.notes.trim()};
     await queueJob({userId:session.user.id,kind:'fuel',payload,files:[receipt,odometerPhoto]});
     setFormOpen(false);setTab('history');setReceipt(null);setOdometerPhoto(null);
+    await clearDraft(session.user.id,'fuel').catch(()=>{});
     setMessage('Abastecimento e fotos guardados neste aparelho. Envio automático quando houver conexão. Verifique a fila pendente.');
     window.dispatchEvent(new Event('fenix:offline-queue-updated'));
    }catch(ex){setMessage('Não foi possível guardar o registro no aparelho: '+(ex?.message||'erro desconhecido')+'. Não feche o formulário.')}
