@@ -161,3 +161,17 @@
 .driver-year-bar span{font-size:9px;color:var(--fx-muted);text-transform:capitalize;overflow:hidden}
 .driver-year-footnote{font-size:11px;line-height:1.5;color:var(--fx-muted);margin:20px 0 0}
 @media(max-width:380px){.driver-year-bars{gap:3px}.driver-year-bar span{font-size:8px}.driver-year-card{padding-left:12px;padding-right:12px}}
+
+
+/* Gráfico anual individual: placas em abas e números dentro das colunas. */
+.driver-year-vehicle-picker{display:flex;gap:7px;overflow-x:auto;padding:3px 1px 8px;margin-top:18px;scrollbar-width:thin;scrollbar-color:var(--fx-border) transparent}
+.driver-year-vehicle-picker button{border:1px solid var(--fx-border);background:var(--fx-surface-alt);color:var(--fx-muted);border-radius:10px;padding:10px 12px;font-size:12px;font-weight:800;white-space:nowrap;flex-shrink:0;cursor:pointer}
+.driver-year-vehicle-picker button.selected{border-color:var(--fx-orange);background:rgba(255,96,0,.12);color:var(--fx-orange)}
+.driver-year-vehicle-picker button:focus-visible{outline:2px solid var(--fx-orange);outline-offset:2px}
+.driver-year-vehicle-name{margin:0 0 4px;font-size:11px;color:var(--fx-muted);line-height:1.4}
+.driver-year-bars{gap:4px}
+.driver-bar-track{overflow:visible}
+.driver-bar-fill{display:flex;justify-content:center;align-items:flex-start;position:relative;overflow:visible;padding-top:7px}
+.driver-bar-number{font-size:9px;line-height:1;font-weight:850;letter-spacing:-.4px;color:#1a1a1a;white-space:nowrap;pointer-events:none;text-shadow:0 1px 0 rgba(255,255,255,.18)}
+.driver-year-bar .driver-bar-month{font-size:9px}
+@media(max-width:390px){.driver-year-bars{gap:2px}.driver-bar-number{font-size:8px;letter-spacing:-.6px}.driver-year-bar .driver-bar-month{font-size:8px}}
