@@ -185,6 +185,7 @@ function maintenanceAlertKey(vehicle){
 
 function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const [catalog,setCatalog]=useState([]),[records,setRecords]=useState([]),[due,setDue]=useState([]),[vehicleRules,setVehicleRules]=useState([]);
+ const [attachments,setAttachments]=useState([]),[newFiles,setNewFiles]=useState([]),[uploadingRecord,setUploadingRecord]=useState(null);
  const [ruleItemId,setRuleItemId]=useState(null),[ruleVehicleId,setRuleVehicleId]=useState('');
  const [ruleForm,setRuleForm]=useState({interval_km:'',interval_months:'',alert_first_km:'2000',alert_second_km:'1000',alert_days:'30',requires_side:false});
  const [vehicleRuleForm,setVehicleRuleForm]=useState({interval_km:'',interval_months:'',alert_first_km:'',alert_second_km:'',alert_days:''});
@@ -221,7 +222,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    const km=Number(f.odometer);
    return {...line,
      next_due_km:(!line.kmManual||force)&&rule.interval_km&&Number.isSafeInteger(km)&&km>=0?String(km+Number(rule.interval_km)):line.next_due_km,
-     next_due_date:(!line.dateManual||force)&&rule.interval_months?suggestDate(f.performed_on,rule.interval_months):line.next_due_date
+     next_due_date:(!line.dateManual||force)?(rule.interval_months?suggestDate(f.performed_on,rule.interval_months):''):line.next_due_date
    };
  };
  const reviseForm=(field,value)=>setForm(f=>{
@@ -233,15 +234,16 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  async function refresh(){
   if(!client)return;
   setLoading(true);setError('');
-  const [c,r,d,vr]=await Promise.all([
+  const [c,r,d,vr,att]=await Promise.all([
    client.from('fenix_maintenance_items').select('id,name,description,active,interval_km,interval_months,alert_first_km,alert_second_km,alert_days,requires_side').order('name'),
    client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,notes,created_at,fenix_maintenance_record_items(id,item_id,side,next_due_km,next_due_date,cost,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
    client.rpc('fenix_maintenance_due_summary'),
-   client.from('fenix_maintenance_vehicle_rules').select('item_id,vehicle_id,interval_km,interval_months,alert_first_km,alert_second_km,alert_days')
+   client.from('fenix_maintenance_vehicle_rules').select('item_id,vehicle_id,interval_km,interval_months,alert_first_km,alert_second_km,alert_days'),
+   client.from('fenix_maintenance_attachments').select('id,record_id,filename,mime_type,byte_size,storage_path,created_at').order('created_at',{ascending:false}).limit(1000)
   ]);
   setLoading(false);
-  if(c.error||r.error||d.error||vr.error){setError(c.error?.message||r.error?.message||d.error?.message||vr.error?.message);return}
-  setCatalog(c.data||[]);setRecords(r.data||[]);setDue(d.data||[]);setVehicleRules(vr.data||[]);
+  if(c.error||r.error||d.error||vr.error||att.error){setError(c.error?.message||r.error?.message||d.error?.message||vr.error?.message||att.error?.message);return}
+  setCatalog(c.data||[]);setRecords(r.data||[]);setDue(d.data||[]);setVehicleRules(vr.data||[]);setAttachments(att.data||[]);
  }
  useEffect(()=>{refresh()},[client]);
  const named=id=>catalog.find(x=>x.id===id)?.name||'Item';
@@ -338,6 +340,65 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    notify('Exceção do caminhão salva. Campos em branco herdam o padrão do item.');
    window.dispatchEvent(new Event('fenix:maintenance-updated'));await refresh();
  }
+
+ const fileTypes=['image/jpeg','image/png','image/webp','image/heic','application/pdf',
+  'video/mp4','video/quicktime','video/webm','audio/mpeg','audio/mp4','audio/wav',
+  'audio/webm','audio/ogg','audio/x-m4a','application/octet-stream'];
+ const fileMime=(file)=>{
+  if(file.type&&fileTypes.includes(file.type))return file.type;
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',
+    pdf:'application/pdf',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',
+    mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg'})[ext]||'';
+ };
+ const fileSize=bytes=>bytes>=1024*1024?(bytes/(1024*1024)).toFixed(1)+' MB':Math.ceil(bytes/1024)+' KB';
+ async function uploadFiles(recordId,files){
+  const all=Array.from(files||[]);
+  if(!all.length)return {ok:0,fail:[]};
+  const {data:userData,error:userError}=await client.auth.getUser();
+  if(userError||!userData?.user?.id)return {ok:0,fail:['Sessão expirada. Faça login novamente para enviar os arquivos.']};
+  const fails=[];let ok=0;
+  for(const file of all){
+   const mime=fileMime(file);
+   if(!mime||!file.size||file.size>50*1024*1024){
+    fails.push(file.name+': tipo inválido, vazio ou superior a 50 MB.');continue;
+   }
+   const ext=(file.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,8)||'bin';
+   const id=crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2);
+   const path=recordId+'/'+id+'.'+ext;
+   const {error:upErr}=await client.storage.from('fenix-maintenance').upload(path,file,{
+     contentType:mime,upsert:false,cacheControl:'3600'
+   });
+   if(upErr){fails.push(file.name+': '+upErr.message);continue;}
+   const {error:metaErr}=await client.from('fenix_maintenance_attachments').insert({
+     record_id:recordId,storage_path:path,filename:file.name.slice(0,240),
+     mime_type:mime,byte_size:file.size,uploaded_by:userData.user.id
+   });
+   if(metaErr){
+    await client.storage.from('fenix-maintenance').remove([path]);
+    fails.push(file.name+': '+metaErr.message);continue;
+   }
+   ok++;
+  }
+  return {ok,fail:fails};
+ }
+ async function attachToRecord(recordId,files){
+  if(!files?.length||uploadingRecord)return;
+  setUploadingRecord(recordId);setError('');
+  const result=await uploadFiles(recordId,files);
+  setUploadingRecord(null);
+  if(result.ok)notify(result.ok+' arquivo(s) anexado(s) à manutenção.');
+  if(result.fail.length)setError('Falha em alguns anexos: '+result.fail.join(' | '));
+  await refresh();
+ }
+ async function openFile(attachment){
+  setError('');
+  const {data,error:err}=await client.storage.from('fenix-maintenance').createSignedUrl(
+    attachment.storage_path,180,{download:false}
+  );
+  if(err||!data?.signedUrl){setError('Não foi possível abrir o anexo: '+(err?.message||'sem endereço'));return}
+  window.open(data.signedUrl,'_blank','noopener,noreferrer');
+ }
  async function saveRecord(e){
   e.preventDefault();if(saving||!form.vehicle_id)return;
   const odometer=Number(form.odometer);
@@ -360,17 +421,23 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    }
   }
   setSaving(true);setError('');
-  const {error:err}=await client.rpc('fenix_maintenance_save_record',{
+  const {data:recordId,error:err}=await client.rpc('fenix_maintenance_save_record',{
    p_vehicle_id:form.vehicle_id,p_performed_on:form.performed_on,p_odometer:odometer,
    p_workshop:form.workshop||null,p_notes:form.notes||null,
    p_items:form.items.map(x=>({item_id:x.item_id,side:x.side,next_due_km:Number(x.next_due_km),
-    next_due_date:x.next_due_date||null,cost:x.cost===''?null:Number(x.cost),notes:x.notes||null}))
+    next_due_date:x.next_due_date||null,skip_date:!!(x.dateManual&&!x.next_due_date),cost:x.cost===''?null:Number(x.cost),notes:x.notes||null}))
   });
-  setSaving(false);
-  if(err){setError(err.message);return}
-  setFormOpen(false);notify('Manutenção registrada. As previsões deste item foram atualizadas automaticamente.');window.dispatchEvent(new Event('fenix:maintenance-updated'));await refresh();
+  if(err){setSaving(false);setError(err.message);return}
+  let uploaded={ok:0,fail:[]};
+  if(newFiles.length)uploaded=await uploadFiles(recordId,newFiles);
+  setSaving(false);setNewFiles([]);setFormOpen(false);
+  notify('Manutenção registrada.'+(uploaded.ok?' '+uploaded.ok+' anexo(s) enviado(s).':''));
+  window.dispatchEvent(new Event('fenix:maintenance-updated'));
+  await refresh();
+  if(uploaded.fail.length)setError('Manutenção salva, mas alguns anexos falharam. Abra o histórico para reenviar: '+uploaded.fail.join(' | '));
  }
  function openRecord(){
+  setNewFiles([]);
   const vehicle=selectedVehicle==='all'?'':selectedVehicle;
   setForm({vehicle_id:vehicle,performed_on:localToday(),odometer:String(vehicles.find(x=>x.id===vehicle)?.odometer||''),
    workshop:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
@@ -488,7 +555,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
        <label>Oficina / responsável<input value={form.workshop} maxLength={150} onChange={e=>setForm(f=>({...f,workshop:e.target.value}))}/></label>
       </div>
       <h3>Itens realizados</h3>
-      <p className="muted">Os campos de próxima troca são sugeridos pelas regras do item ou caminhão, mas você pode alterá-los. Se deixar a data em branco, permanece a última data já programada. Para itens laterais, escolha esquerdo, direito ou ambos.</p>
+      <p className="muted">Os prazos são sugeridos pelas regras do item ou caminhão, mas podem ser alterados. A data sugerida é calculada a partir da data desta manutenção: uma nova troca reinicia o prazo em meses. Você também pode remover o prazo temporal neste serviço. Para itens laterais, escolha esquerdo, direito ou ambos.</p>
       {form.items.map((line,index)=><div className="fenix-maint-line" key={line.key}>
        <label>Item {index+1} *<select required value={line.item_id} onChange={e=>updateLine(line.key,'item_id',e.target.value)}><option value="">Selecione</option>{catalog.filter(c=>c.active).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
        {catalog.find(i=>i.id===line.item_id)?.requires_side&&
@@ -497,13 +564,24 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
          <option value="right">Direito</option><option value="both">Ambos (esquerdo e direito)</option>
         </select></label>}
        <label>Próxima troca (km) *<input type="number" step="1" min="1" required value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/></label>
-       <label>Próxima troca (data) · opcional<input type="date" value={line.next_due_date} onChange={e=>updateLine(line.key,'next_due_date',e.target.value)}/></label>
+       <label>Próxima troca (data) · opcional<input type="date" value={line.next_due_date}
+        onChange={e=>updateLine(line.key,'next_due_date',e.target.value)}/>
+        <small>Regra de meses: sempre contada da data deste serviço. Apague para não programar por data.</small>
+       </label>
        <label>Custo (R$) · opcional<input type="number" min="0" step="0.01" value={line.cost} onChange={e=>updateLine(line.key,'cost',e.target.value)}/></label>
        <label className="fenix-maint-line-note">Observação do item<input value={line.notes} onChange={e=>updateLine(line.key,'notes',e.target.value)}/></label>
        {form.items.length>1&&<button type="button" className="secondary" onClick={()=>setForm(f=>({...f,items:f.items.filter(x=>x.key!==line.key)}))}>Remover</button>}
       </div>)}
       <button type="button" className="secondary" onClick={()=>setForm(f=>({...f,items:[...f.items,blankLine()]}))}><Plus size={15}/> Adicionar outro item</button>
       <label className="fenix-maint-notes">Observações gerais<textarea rows={3} value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))}/></label>
+      <div className="fenix-maint-file-field">
+        <label>Anexos da manutenção — opcional (até 50 MB por arquivo)
+          <input type="file" multiple accept="image/*,video/*,audio/*,.pdf,.heic,.m4a"
+            onChange={e=>setNewFiles(Array.from(e.target.files||[]))}/>
+        </label>
+        <small>Notas fiscais, fotos, PDFs, vídeos e áudios. Arquivos privados, vinculados a este registro.</small>
+        {newFiles.length>0&&<ul>{newFiles.map((f,i)=><li key={i}>{f.name} · {fileSize(f.size)}</li>)}</ul>}
+      </div>
       <div className="fenix-maint-submit"><button type="button" className="secondary" onClick={()=>setFormOpen(false)}>Cancelar</button><button className="primary" disabled={saving||catalog.length===0}>{saving?'Salvando…':'Registrar manutenção'}</button></div>
      </form>
    </div>}
@@ -514,23 +592,35 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
    </div>
    <div className="panel">
-    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A última manutenção atualiza cada item e lado independentemente. Sem nova data, o prazo anterior permanece. Os alertas seguem as regras de cada item ou caminhão.</p></div>
+    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A manutenção mais recente atualiza cada item e lado. O prazo por tempo é reiniciado a partir da nova data do serviço, conforme a regra de meses, sem herdar o vencimento antigo.</p></div>
      <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}><option value="all">Todos os caminhões</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select>
     </div>
     {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
     <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{shown.map(x=><tr key={x.record_id+'-'+x.item_id+'-'+x.side}>
       <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}{x.side!=='none'&&<small>Lado {sideLabel[x.side]||x.side}</small>}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
       <td>{Number(x.next_due_km).toLocaleString('pt-BR')} km <small>{Number(x.remaining_km).toLocaleString('pt-BR')} km restantes</small></td>
-      <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}<small>{x.next_due_date?'Prazo ativo, inclusive se herdado da troca anterior':''}</small></td>
+      <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}<small>{x.next_due_date?'Contado da manutenção registrada':''}</small></td>
       <td><span className={'fenix-maint-status '+x.status}>{statusLabel[x.status]}</span></td>
      </tr>)}</tbody></table></div>}
    </div>
    <div className="panel">
-    <h2>Histórico de serviços</h2><p className="muted">Registros anteriores permanecem arquivados mesmo após uma nova troca do mesmo item.</p>
+    <h2>Histórico de serviços e comprovantes</h2><p className="muted">Registros anteriores permanecem preservados. Anexe notas fiscais, fotos, PDFs, vídeos ou áudios a qualquer manutenção.</p>
     {showRecords.length===0?<p className="muted">Nenhum serviço registrado.</p>:<div className="fenix-maint-history">{showRecords.map(r=><article key={r.id}>
       <div><strong>{vehicleNamed(r.vehicle_id)}</strong><span>{new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR')} · {Number(r.odometer).toLocaleString('pt-BR')} km</span></div>
       <p>{(r.fenix_maintenance_record_items||[]).map(ri=>named(ri.item_id)+(ri.side&&ri.side!=='none'?' ('+(sideLabel[ri.side]||ri.side)+')':'')+' → '+Number(ri.next_due_km).toLocaleString('pt-BR')+' km'+(ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'')).join(' · ')}</p>
       {r.workshop&&<small>Responsável: {r.workshop}</small>}
+      <div className="fenix-maint-attachments">
+        {(attachments.filter(a=>a.record_id===r.id)).map(a=>
+          <button type="button" className="secondary fenix-maint-attachment-link" key={a.id} onClick={()=>openFile(a)}
+            title={'Abrir '+a.filename}>
+            <FileText size={14}/>{a.filename} <small>({fileSize(a.byte_size)})</small>
+          </button>)}
+        <label className="fenix-maint-attach-existing">
+          <span>{uploadingRecord===r.id?'Enviando anexos…':'+ Anexar arquivos'}</span>
+          <input type="file" multiple disabled={!!uploadingRecord} accept="image/*,video/*,audio/*,.pdf,.heic,.m4a"
+            onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';attachToRecord(r.id,files)}}/>
+        </label>
+      </div>
      </article>)}</div>}
    </div>
  </section>;
