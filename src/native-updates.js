@@ -6,6 +6,7 @@ const OTA_ORIGIN = 'https://ronierbastos.github.io/fenix-gestao-frota-app/ota/';
 const SCHEMA = 1;
 const CHECK_INTERVAL_MS = 6*60*60*1000;
 const LAST_CHECK_KEY = 'fenix:ota-last-check';
+const PENDING_KEY = 'fenix:ota-pending-bundle';
 let inFlight = null;
 let started = false;
 
@@ -49,22 +50,42 @@ async function checkForUpdate(){
    const info=await CapacitorUpdater.download({
     version:manifest.version,url:manifest.url,checksum:manifest.checksum
    });
-   // Se alguém criou registro ou rascunho enquanto baixávamos, não agendar troca.
+   // Nunca ativa uma atualização durante o uso do formulário.
+   // O pacote fica preparado para a PRÓXIMA abertura do aplicativo.
    if(await hasUnsentLocalData())return;
-   // A atualização não recarrega a tela em uso: só é aplicada após a saída do app.
-   await CapacitorUpdater.next({id:info.id});
+   localStorage.setItem(PENDING_KEY,JSON.stringify({id:info.id,version:manifest.version}));
   }catch(e){console.warn('[Fenix OTA] Atualização não aplicada:',e?.message||e)}
   finally{try{localStorage.setItem(LAST_CHECK_KEY,String(Date.now()))}catch{}}
  })();
  try{await inFlight}finally{inFlight=null}
 }
+async function applyPreparedUpdateAtStartup(){
+ try{
+  const pending=JSON.parse(localStorage.getItem(PENDING_KEY)||'null');
+  if(!pending?.id||!/^\\d+\\.\\d+\\.\\d+$/.test(pending.version||''))return;
+  // Não recarrega se houver qualquer registro ou rascunho salvo no aparelho.
+  if(await hasUnsentLocalData())return;
+  const {bundle}=await CapacitorUpdater.current();
+  const version=bundle?.version&&bundle.version!=='builtin'?bundle.version:'0.0.0';
+  if(compareVersions(pending.version,version)<=0){
+   localStorage.removeItem(PENDING_KEY);return;
+  }
+  // Remover antes de ativar para não criar loop se o WebView reiniciar.
+  localStorage.removeItem(PENDING_KEY);
+  await CapacitorUpdater.set({id:pending.id});
+  // set() reinicia o contexto JavaScript e não retorna em caso de sucesso.
+ }catch(e){localStorage.removeItem(PENDING_KEY);console.warn('[Fenix OTA] Instalação da versão preparada:',e?.message||e)}
+}
 export function startNativeUpdates(){
  if(!Capacitor.isNativePlatform()||started)return;
  started=true;
  // Marca versão carregada: o plugin faz rollback sozinho se uma versão falhar ao abrir.
- CapacitorUpdater.notifyAppReady().catch(e=>console.warn('[Fenix OTA] Confirmação da abertura:',e));
+ CapacitorUpdater.notifyAppReady()
+  .then(()=>applyPreparedUpdateAtStartup())
+  .catch(e=>console.warn('[Fenix OTA] Confirmação da abertura:',e));
  const maybeCheck=()=>{
   const last=Number(localStorage.getItem(LAST_CHECK_KEY)||0);
+  if(localStorage.getItem(PENDING_KEY))return;
   if(navigator.onLine&&Date.now()-last>=CHECK_INTERVAL_MS)void checkForUpdate();
  };
  const onVisible=()=>{if(document.visibilityState==='visible')maybeCheck()};
