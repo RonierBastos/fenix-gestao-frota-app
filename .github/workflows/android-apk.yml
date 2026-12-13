@@ -1,0 +1,84 @@
+name: Fênix - Gerar aplicativo Android (APK)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'vite.config.js'
+      - 'capacitor.config.json'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fenix-android-apk
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Compilar APK de teste
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Preparar SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar SDK Android 17
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+
+      - name: Instalar dependências do aplicativo web
+        run: npm install --no-audit --no-fund
+
+      - name: Instalar Capacitor para esta compilação
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@9.1.1 @capacitor/cli@9.1.1 @capacitor/android@9.1.1
+
+      - name: Compilar aplicação para o celular
+        env:
+          VITE_SUPABASE_URL: https://lagqcyzboczcxwhezrhp.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_EpJjWatupAJKvXUc5KrSCA_pFOE-Ysc
+        run: npm run build
+
+      - name: Criar projeto Android
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Gerar instalador APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Preparar arquivo para download
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-android.apk
+          ls -lh fenix-gestao-frota-android.apk
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix-gestao-frota-android
+          path: fenix-gestao-frota-android.apk
+          if-no-files-found: error
+          retention-days: 30
