@@ -1774,3 +1774,25 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
 .fenix-maint-history span,.fenix-maint-history small{font-size:11px;color:var(--fx-muted)}
 .fenix-maint-history p{font-size:12px;color:var(--fx-ink);margin:9px 0;line-height:1.5}
 @media(max-width:650px){.fenix-maint-grid,.fenix-maint-line{grid-template-columns:1fr}.fenix-maint-line-note{grid-column:auto}.fenix-maint-stats{gap:6px}.fenix-maint-stats article{padding:12px}.fenix-maint-stats strong{font-size:25px}}
+
+
+/* Administração do catálogo de manutenções */
+.fenix-maint-catalog-list{display:grid;gap:10px;margin-top:15px;max-height:540px;overflow-y:auto;padding:2px}
+.fenix-maint-catalog-item{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:13px;border:1px solid var(--fx-border);background:var(--fx-surface-alt);border-radius:12px}
+.fenix-maint-catalog-item.is-archived{opacity:.75}
+.fenix-maint-catalog-item-content{display:grid;gap:5px;flex:1 1 190px;min-width:0}
+.fenix-maint-catalog-item-content strong{color:var(--fx-ink);font-size:13px;overflow-wrap:anywhere}
+.fenix-maint-catalog-item-content small{color:var(--fx-muted);font-size:11px}
+.fenix-maint-archived-badge{font-size:10px;color:#c48b3b;font-weight:700}
+.fenix-maint-catalog-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fenix-maint-catalog-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px}
+.fenix-maint-catalog-actions .fenix-maint-danger{color:#dc6761;border-color:rgba(220,103,97,.28)}
+.fenix-maint-catalog-edit{flex:1 1 100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fenix-maint-catalog-edit label{display:grid;gap:6px;color:var(--fx-ink);font-size:12px;font-weight:700}
+.fenix-maint-catalog-edit input{min-width:0;width:100%;padding:10px;border:1px solid var(--fx-border);background:var(--fx-surface);color:var(--fx-ink);border-radius:9px}
+.fenix-maint-catalog-edit .fenix-maint-catalog-actions{grid-column:1/-1;justify-content:flex-end}
+.fenix-maint-catalog-confirm{flex:1 1 100%;border-top:1px solid var(--fx-border);padding-top:12px}
+.fenix-maint-catalog-confirm p{margin:0 0 12px;line-height:1.55;font-size:12px;color:var(--fx-ink)}
+.fenix-maint-catalog-confirm .fenix-maint-catalog-actions{justify-content:flex-end}
+.fenix-maint-danger-button{background:#c94d45!important;border-color:#c94d45!important;color:white!important}
+@media(max-width:560px){.fenix-maint-catalog-item>.fenix-maint-catalog-actions{width:100%}.fenix-maint-catalog-edit{grid-template-columns:1fr}}
