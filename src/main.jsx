@@ -2893,7 +2893,7 @@ function Stat({icon:Icon,label,value,note}){return <div className="stat-card"><d
 function TeamPanel({client,admin,manager,vehicles,notify}){
  const canViewTeam=admin||manager;
  const empty=()=>({full_name:'',email:'',password:'',phone:'',job_title:'',role:'driver',active:true,vehicle_ids:[],permissions:{receive_fuel_alerts:true,edit_fueling_once:false,request_maintenance:false,view_reports:false,view_maintenance:false}});
- const flags={receive_fuel_alerts:'Receber alertas (configuração para a próxima etapa)',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Acessar e editar manutenções (caminhões autorizados)'};
+ const flags={receive_fuel_alerts:'Receber alertas (configuração para a próxima etapa)',edit_fueling_once:'Permitir editar uma vez o próprio abastecimento',request_maintenance:'Solicitar manutenção (em preparação)',view_reports:'Relatórios (em preparação)',view_maintenance:'Registrar manutenções (sem acesso ao histórico ou edição)'};
  const [people,setPeople]=useState([]),[teamEvents,setTeamEvents]=useState([]),[form,setForm]=useState(empty),[editId,setEditId]=useState(null),[opened,setOpened]=useState(false),[busy,setBusy]=useState(false),[teamError,setTeamError]=useState('');
  const [peopleOpen,setPeopleOpen]=useState(false),[peoplePage,setPeoplePage]=useState(1);
  const [resetTarget,setResetTarget]=useState(null),[resetPassword,setResetPassword]=useState(''),[resetError,setResetError]=useState(''),[resetBusy,setResetBusy]=useState(false);
