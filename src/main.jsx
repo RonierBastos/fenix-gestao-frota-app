@@ -203,6 +203,9 @@ function App(){
   const [assigningFuelingDriver,setAssigningFuelingDriver]=useState(false);
 
   const [alertSettings,setAlertSettings]=useState([]);
+  const [whatsappAlertsOptIn,setWhatsappAlertsOptIn]=useState(false);
+  const [whatsappAlertsSaving,setWhatsappAlertsSaving]=useState(false);
+  const [whatsappAlertsError,setWhatsappAlertsError]=useState('');
   const [alertDrafts,setAlertDrafts]=useState({});
   const [alertSavingVehicle,setAlertSavingVehicle]=useState(null);
   const [alertLoadError,setAlertLoadError]=useState('');
@@ -268,6 +271,27 @@ function App(){
  const onlineMode=!!supabase;
  const isDriver=onlineMode&&profile?.role==='driver';
  const isManager=profile?.role==='manager'&&profile?.active===true;
+ useEffect(()=>{
+  if(!supabase||!session?.user?.id||!['admin','manager'].includes(profile?.role))return;
+  let cancelled=false;setWhatsappAlertsError('');
+  supabase.from('fenix_notification_preferences').select('whatsapp_opt_in').eq('user_id',session.user.id).maybeSingle()
+   .then(({data,error})=>{
+    if(cancelled)return;
+    if(error)setWhatsappAlertsError('Não foi possível consultar a preferência: '+error.message);
+    else setWhatsappAlertsOptIn(data?.whatsapp_opt_in===true);
+   });
+  return()=>{cancelled=true};
+ },[session?.user?.id,profile?.role]);
+ async function updateWhatsappAlerts(enabled){
+  if(!supabase||!session?.user?.id||whatsappAlertsSaving)return;
+  setWhatsappAlertsSaving(true);setWhatsappAlertsError('');
+  const {error}=await supabase.from('fenix_notification_preferences')
+   .upsert({user_id:session.user.id,whatsapp_opt_in:enabled,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+  if(error)setWhatsappAlertsError('Não foi possível salvar a preferência: '+error.message);
+  else setWhatsappAlertsOptIn(enabled);
+  setWhatsappAlertsSaving(false);
+ }
+
  const driverCanEditOnce=isDriver&&profile?.active===true&&profile?.permissions?.edit_fueling_once===true;
  const canEditFueling=isFuelingAdmin||isManager||driverCanEditOnce;
  const mayEditFueling=(record)=>Boolean(record&&(
@@ -1689,6 +1713,14 @@ function App(){
      </div>
      <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();loadVehicles();loadAlertReads();}}>Atualizar</button>
    </div>
+   {(isFuelingAdmin||isManager)&&<div className="fenix-whatsapp-alert-preference">
+      <div><b>WhatsApp — opção de recebimento</b>
+       <p>Autorize avisos pelo telefone do seu perfil. O envio automático ainda não está ativo: será necessário conectar um provedor oficial de WhatsApp Business.</p>
+      </div>
+      <label><input type="checkbox" checked={whatsappAlertsOptIn} disabled={whatsappAlertsSaving}
+        onChange={e=>updateWhatsappAlerts(e.target.checked)}/> Desejo receber quando disponível</label>
+      {whatsappAlertsError&&<small role="alert">{whatsappAlertsError}</small>}
+    </div>}
    <div className="fenix-alert-tabs" aria-label="Categorias de alertas">
      <button type="button" aria-pressed={alertCategory==='abastecimentos'}
        className={alertCategory==='abastecimentos'?'selected':''}
