@@ -1912,3 +1912,20 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
 /* Confirmação integrada ao cartão: sem sobreposição ou corte em telas pequenas. */
 .fenix-maint-attachment-card{flex-wrap:wrap}
 .fenix-maint-attachment-confirm{position:static;z-index:auto;left:auto;right:auto;top:auto;flex:1 1 100%;box-shadow:none;border:0;border-top:1px solid var(--fx-border);border-radius:0 0 9px 9px;background:var(--fx-surface-alt);padding:12px}
+
+
+/* Próximas trocas: bloco recolhível, urgência e paginação de dez itens */
+.fenix-maint-due-head{align-items:flex-start}
+.fenix-maint-due-title{flex:1 1 310px;min-width:0}
+.fenix-maint-due-head .fenix-maint-due-title h2{margin-bottom:7px}
+.fenix-maint-due-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.fenix-maint-due-actions select{max-width:280px;min-width:180px}
+.fenix-maint-due-toggle{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:106px;white-space:nowrap}
+.fenix-maint-due-toggle span{font-size:16px;line-height:1}
+.fenix-maint-due-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:15px;margin-top:13px;border-top:1px solid var(--fx-border)}
+.fenix-maint-due-pagination small{font-size:11px;color:var(--fx-muted)}
+.fenix-maint-due-page-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fenix-maint-due-page-controls span{color:var(--fx-muted);font-size:12px;white-space:nowrap}
+.fenix-maint-due-page-controls button{font-size:12px;padding:8px 12px}
+.fenix-maint-due-page-controls button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:630px){.fenix-maint-due-actions{width:100%;justify-content:space-between}.fenix-maint-due-actions select{flex:1 1 160px;min-width:0}.fenix-maint-due-pagination{justify-content:center}.fenix-maint-due-page-controls{justify-content:center}}
