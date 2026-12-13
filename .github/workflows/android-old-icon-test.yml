@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-old-icon-test.yml'
+      - 'scripts/generate_android_branding.py'
   workflow_dispatch:
 
 permissions:
