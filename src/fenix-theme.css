@@ -1796,3 +1796,16 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
 .fenix-maint-catalog-confirm .fenix-maint-catalog-actions{justify-content:flex-end}
 .fenix-maint-danger-button{background:#c94d45!important;border-color:#c94d45!important;color:white!important}
 @media(max-width:560px){.fenix-maint-catalog-item>.fenix-maint-catalog-actions{width:100%}.fenix-maint-catalog-edit{grid-template-columns:1fr}}
+
+
+/* Regras preventivas por item / veículo e peças com lado */
+.fenix-maint-rule-config{width:100%;flex:1 1 100%;padding:16px;border:1px solid var(--fx-border);border-radius:12px;background:var(--fx-surface);display:grid;gap:12px}
+.fenix-maint-rule-config h3{margin:0;font-size:15px;color:var(--fx-ink)}
+.fenix-maint-rule-config form{display:grid;gap:12px}
+.fenix-maint-rule-check{display:flex!important;flex-direction:row;align-items:center;gap:9px!important;font-size:12px;line-height:1.35}
+.fenix-maint-rule-check input{width:18px!important;min-width:18px!important;height:18px}
+.fenix-maint-rule-config .fenix-maint-catalog-actions{justify-content:flex-end}
+.fenix-maint-rule-vehicle{display:grid;gap:12px;padding-top:13px;border-top:1px solid var(--fx-border)}
+.fenix-maint-rule-vehicle>select{width:100%;max-width:420px;min-height:41px;padding:9px;border:1px solid var(--fx-border);border-radius:10px;background:var(--fx-surface-alt);color:var(--fx-ink)}
+.fenix-maint-rule-config input[type=number]{background:var(--fx-surface-alt)}
+@media(max-width:650px){.fenix-maint-rule-config{padding:11px}.fenix-maint-rule-config .fenix-maint-grid{grid-template-columns:1fr}}
