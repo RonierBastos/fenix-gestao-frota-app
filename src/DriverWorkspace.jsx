@@ -413,7 +413,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
        visibleAlerts.length===0?<div className="driver-empty"><Bell size={27}/><strong>Nenhum alerta nesta categoria</strong><p>Os alertas resolvidos permanecem no histórico para consulta.</p></div>:
        <div className="driver-alert-list">{visibleAlerts.map(a=><article key={a.key} className={'driver-alert-item '+a.severity+(readAlerts.has(a.key)?' is-read':'')+(a.status==='resolved'?' is-resolved':'')}>
          <div className="driver-alert-item-top"><ShieldAlert size={19}/><strong>{a.title}</strong>
-          <span className={'driver-alert-case-pill '+a.status}>{a.status==='resolved'?'Resolvido':a.status==='in_review'?'Em análise':'Pendente'}</span>
+          <span className={'driver-alert-case-pill '+a.status}>{a.status==='resolved'?'Resolvido':'Pendente'}</span>
           {a.status!=='resolved'&&!readAlerts.has(a.key)&&<em>Novo</em>}</div>
          <small>{a.plate} · {new Date(a.date).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'})}</small>
          <b>{a.detail}</b><p>{a.description}</p>{a.resolvedAt&&<small>Resolvido em {new Date(a.resolvedAt).toLocaleString('pt-BR')}</small>}
