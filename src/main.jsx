@@ -1922,7 +1922,7 @@ function App(){
            </span>
            <div className="fenix-alert-item-body">
              <strong>{item.plate} · {item.title}</strong>
-             <span className={'fenix-case-status is-'+item.status}>{item.status==='in_review'?'🟡 Em análise':'🔴 Pendente'}</span>
+             <span className={'fenix-case-status is-'+item.status}>{'🔴 Pendente'}</span>
              <p>{item.message}</p>
              <small>{item.date.toLocaleString('pt-BR')} · {item.fuelType} ·
                {item.oldKm.toLocaleString('pt-BR')} → {item.newKm.toLocaleString('pt-BR')} km
@@ -1977,11 +1977,11 @@ function App(){
                tank_fill_status:'tanque',vehicle_id:'caminhão',driver_id:'motorista',deleted_at:'exclusão'}[k]||k)):[];
          return <article className="fenix-case-history-item" key={c.id}>
            <div><b>{vehicle?.plate||'Veículo'} · {c.title}</b>
-             <span className={'fenix-case-status is-'+c.status}>{c.status==='resolved'?'🟢 Resolvido':c.status==='in_review'?'🟡 Em análise':'🔴 Pendente'}</span></div>
+             <span className={'fenix-case-status is-'+c.status}>{c.status==='resolved'?'🟢 Resolvido':'🔴 Pendente'}</span></div>
            <small>Detectado: {new Date(c.first_detected_at).toLocaleString('pt-BR')}
             {c.resolved_at&&' · Resolvido: '+new Date(c.resolved_at).toLocaleString('pt-BR')}</small>
            <p>{c.status==='resolved'?(c.resolution_reason||'Normalizado automaticamente.'):c.description}</p>
-           <small>Última movimentação: {last?(({'detected':'Detectado','in_review':'Em análise','resolved':'Resolvido automaticamente','reopened':'Reaberto'})[last.action]||last.action):'Sem movimentações'}
+           <small>Última movimentação: {last?(({'detected':'Detectado','in_review':'Em análise','resolved':'Resolvido automaticamente','reopened':'Reaberto','status_simplified':'Retornado a pendente'})[last.action]||last.action):'Sem movimentações'}
              {last?.happened_at&&' · '+new Date(last.happened_at).toLocaleString('pt-BR')}
              {last?.actor_id&&' · Responsável: '+(alertActorNames[last.actor_id]||'Usuário do sistema')}</small>
            {correction&&<small>Correção registrada por {alertActorNames[correction.actor_id]||'Usuário do sistema'} · Campos alterados: {changedFields.join(', ')||'dados de auditoria'}</small>}
