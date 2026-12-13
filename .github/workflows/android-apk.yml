@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: fenix-android-apk
@@ -130,3 +130,21 @@ jobs:
           path: fenix-gestao-frota-android.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publicar link direto de download (GitHub Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="fenix-android-teste"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" fenix-gestao-frota-android.apk --clobber
+          else
+            gh release create "$TAG" fenix-gestao-frota-android.apk \
+              --title "Fênix Gestão de Frota — Android (teste)" \
+              --notes "Instalador Android de teste. Evite desinstalar o aplicativo se houver dados ou fotos pendentes de sincronização." \
+              --prerelease \
+              --latest=false
+          fi
+          echo "Download direto: https://github.com/${GH_REPO}/releases/download/${TAG}/fenix-gestao-frota-android.apk"
