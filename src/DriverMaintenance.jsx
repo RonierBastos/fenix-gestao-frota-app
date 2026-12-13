@@ -150,9 +150,10 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
    <label>Mão de obra (R$)<input type="number" min="0" step="0.01" value={form.labor_cost} onChange={e=>changeMain('labor_cost',e.target.value)}/></label>
    <label>Observações gerais<textarea rows="2" value={form.notes} onChange={e=>changeMain('notes',e.target.value)}/></label>
    <div className="driver-maint-total">Total: <strong>{money(form.items.reduce((sum,i)=>sum+Number(i.cost||0),0)+Number(form.labor_cost||0))}</strong></div>
-   <DriverPhotoPicker title="Fotos e anexos da manutenção" value={files} multiple
-    accept="image/*,.pdf,video/*,audio/*"
-    onSelect={selected=>setFiles(old=>[...old,...selected])}/>
+   <DriverPhotoPicker title="Foto da manutenção" value={null} cameraOnly
+    onSelect={selected=>setFiles(old=>[...old,selected])}/>
+   <label>Adicionar arquivos da galeria ou documentos<input type="file" multiple accept="image/*,.pdf,video/*,audio/*"
+    onChange={e=>{setFiles(old=>[...old,...Array.from(e.target.files||[])]);e.target.value=''}}/></label>
    {files.length>0&&<div className="driver-maint-files"><small>{files.length} arquivo(s) armazenado(s) ao registrar</small>
      {files.map((file,index)=><div className="driver-maint-selected-file" key={index}><span>{file.name}</span><button type="button" onClick={()=>setFiles(old=>old.filter((_,i)=>i!==index))}>Remover</button></div>)}
     </div>}
