@@ -3142,3 +3142,9 @@ function VehicleTable({vehicles,currentKmByVehicle,onEdit,onDelete}){return <div
 function Coming({title,desc,items,online}){return <section className="content"><div className="page-heading"><div><p className="eyebrow">MÓDULO DO SISTEMA</p><h1>{title}</h1><p className="muted">{desc}</p></div><span className="coming-badge">Em desenvolvimento</span></div><div className="panel coming-panel"><div className="coming-illustration"><Wrench size={30}/></div><h2>Próxima etapa do projeto</h2><p>Este módulo está no plano de implementação, mas ainda não grava nem processa registros reais.</p><div className="feature-list">{items.map(x=><div key={x}><CheckCircle2 size={18}/><span>{x}</span></div>)}</div><div className="notice"><div className="notice-icon"><AlertTriangle size={19}/></div><div><b>{online?'Conexão online não significa módulo concluído':'Modo local de demonstração'}</b><p>{online?'Mesmo com banco configurado, este módulo precisa de tabelas, regras de acesso e testes antes de ser usado pela equipe.':'Para uso simultâneo pela equipe, conecte um banco de dados online e publique a aplicação.'}</p></div></div></div></section>}
 
 createRoot(document.getElementById('root')).render(<App/>);
+if(import.meta.env.PROD && 'serviceWorker' in navigator){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register(import.meta.env.BASE_URL+'sw.js',{scope:import.meta.env.BASE_URL})
+   .catch(error=>console.warn('Cache para uso offline indisponível:',error.message));
+ });
+}
