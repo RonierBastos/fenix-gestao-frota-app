@@ -536,7 +536,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      <button className={tab==='averages'?'selected':''} onClick={()=>setTab('averages')}><BarChart3 size={21}/><span>Médias</span></button>
      {canMaintain&&<button className={tab==='maintenance'?'selected':''} onClick={()=>setTab('maintenance')}><Wrench size={21}/><span>Manutenção</span></button>}
      <button className={tab==='account'?'selected':''} onClick={()=>setTab('account')}><UserRound size={21}/><span>Perfil</span></button>
-    </nav>{tab==='history'&&<button className="driver-fab" onClick={startNew} aria-label="Novo abastecimento"><Plus size={28}/></button>}</>}
+    </nav><button className="driver-fab" onClick={startNew} aria-label="Novo abastecimento" title="Registrar abastecimento"><Plus size={28}/></button></>}
   </div>
  </div>;
 }
