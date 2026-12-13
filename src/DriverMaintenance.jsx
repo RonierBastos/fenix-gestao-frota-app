@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {Plus,Check,RefreshCw} from 'lucide-react';
 import './driver-maintenance.css';
 import DriverPhotoPicker from './DriverPhotoPicker.jsx';
-import {queueJob} from './driver-offline.js';
+import {queueJob,storeDraft,loadDraft,clearDraft} from './driver-offline.js';
 
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const money=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -22,7 +22,27 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
  const allowed=useMemo(()=>vehicles.filter(v=>allowedVehicleIds.includes(v.id)),[vehicles,allowedVehicleIds]);
  const [items,setItems]=useState([]),[rules,setRules]=useState([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [form,setForm]=useState(fresh),[files,setFiles]=useState([]);
+ const [form,setForm]=useState(fresh),[files,setFiles]=useState([]),[draftReady,setDraftReady]=useState(false);
+ useEffect(()=>{
+  if(!userId)return;
+  let active=true;setDraftReady(false);
+  loadDraft(userId,'maintenance').then(draft=>{
+   if(!active)return;
+   if(draft?.form){setForm(draft.form);setFiles(draft.files||[])}
+   setDraftReady(true);
+  }).catch(()=>{if(active)setDraftReady(true)});
+  return()=>{active=false};
+ },[userId]);
+ useEffect(()=>{
+  if(!draftReady||!userId)return;
+  const pristine=!form.vehicle_id&&!form.odometer&&!form.workshop&&!form.notes&&!form.labor_cost
+   &&form.items.length===1&&!form.items[0].item_id&&!files.length;
+  if(pristine)return;
+  const timer=setTimeout(()=>{
+   storeDraft(userId,'maintenance',{form,files}).catch(err=>setError('Não foi possível salvar o rascunho local: '+err.message));
+  },700);
+  return()=>clearTimeout(timer);
+ },[userId,draftReady,form,files]);
  const getRule=(itemId,vehicleId)=>{
   const item=items.find(i=>i.id===itemId);
   const rule=rules.find(x=>x.item_id===itemId&&x.vehicle_id===vehicleId);
@@ -94,6 +114,7 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
     p_workshop:form.workshop||null,p_notes:form.notes||null,p_items:payload,p_vehicle_id:form.vehicle_id};
    await queueJob({userId,kind:'maintenance',payload:args,files});
    reset();
+   await clearDraft(userId,'maintenance').catch(()=>{});
    setNotice('Manutenção e anexos salvos neste aparelho. O envio será feito automaticamente quando a rede estiver disponível. Confira a fila de sincronização.');
    window.dispatchEvent(new Event('fenix:offline-queue-updated'));
   }catch(e){setError('Não foi possível guardar os dados e fotos no aparelho: '+(e?.message||'erro desconhecido')+'. Não feche o formulário.')}
