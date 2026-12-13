@@ -2,19 +2,20 @@
 // Cada operação possui UUID estável para impedir cadastros duplicados após quedas de conexão.
 const DB_NAME='fenix-driver-offline-v1';
 const STORE='jobs';
-const DB_VERSION=1;
+const DRAFTS='drafts';
+const DB_VERSION=2;
 const openDb=()=>new Promise((resolve,reject)=>{
  if(!('indexedDB' in window)){reject(new Error('Este navegador não oferece armazenamento local de anexos.'));return}
  const req=indexedDB.open(DB_NAME,DB_VERSION);
- req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id'})};
+ req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id'});if(!db.objectStoreNames.contains(DRAFTS))db.createObjectStore(DRAFTS,{keyPath:'id'})};
  req.onsuccess=()=>resolve(req.result);
  req.onerror=()=>reject(req.error||new Error('Não foi possível abrir o armazenamento local.'));
 });
-async function dbRun(mode,operation){
+async function dbRun(mode,operation,storeName=STORE){
  const db=await openDb();
  return new Promise((resolve,reject)=>{
-  const tx=db.transaction(STORE,mode);
-  const store=tx.objectStore(STORE);
+  const tx=db.transaction(storeName,mode);
+  const store=tx.objectStore(storeName);
   let result;
   try{result=operation(store)}catch(err){db.close();reject(err);return}
   tx.oncomplete=()=>{db.close();resolve(result)};
@@ -22,7 +23,19 @@ async function dbRun(mode,operation){
   tx.onabort=()=>{db.close();reject(tx.error||new Error('Armazenamento local interrompido.'))};
  });
 }
+export async function storeDraft(userId,kind,value){
+ const id=userId+':'+kind;
+ await dbRun('readwrite',store=>store.put({id,...value,updatedAt:Date.now()}),DRAFTS);
+}
+export async function loadDraft(userId,kind){
+ const request=await dbRun('readonly',store=>store.get(userId+':'+kind),DRAFTS);
+ return request?.result||null;
+}
+export async function clearDraft(userId,kind){
+ await dbRun('readwrite',store=>store.delete(userId+':'+kind),DRAFTS);
+}
 export function queueJob(job){
+ if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
  const row={...job,id:job.id||crypto.randomUUID(),createdAt:Date.now(),uploaded:[],recordId:null,lastError:'',status:'pending'};
  return dbRun('readwrite',store=>store.put(row)).then(()=>row);
 }
