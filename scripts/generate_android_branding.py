@@ -2,7 +2,7 @@
 from io import BytesIO
 from pathlib import Path
 import cairosvg
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "public" / "fenix-emblema.svg"
@@ -10,13 +10,19 @@ RES = ROOT / "android" / "app" / "src" / "main" / "res"
 
 def logo_pixels(size):
     raster = cairosvg.svg2png(url=str(SOURCE), output_width=size, output_height=round(size * 623 / 710))
-    return Image.open(BytesIO(raster)).convert("RGBA")
+    image = Image.open(BytesIO(raster)).convert("RGBA")
+    # O SVG tem margens transparentes: cortar antes do redimensionamento.
+    bounds = image.getbbox()
+    if bounds:
+        image = image.crop(bounds)
+    return image
 
 def make_canvas(size, use_safe_zone=False):
     background = Image.new("RGBA", (size, size), "white")
     # Ícone adaptativo: o símbolo precisa ficar dentro da zona segura de 66/108.
-    fraction = 0.60 if use_safe_zone else 0.83
-    symbol = logo_pixels(round(size * fraction))
+    fraction = 0.50 if use_safe_zone else 0.72
+    symbol = logo_pixels(size * 3)
+    symbol.thumbnail((round(size * fraction), round(size * fraction)), Image.Resampling.LANCZOS)
     x, y = (size - symbol.width) // 2, (size - symbol.height) // 2
     background.alpha_composite(symbol, (x, y))
     return background
