@@ -62,7 +62,7 @@ async function checkForUpdate(){
 async function applyPreparedUpdateAtStartup(){
  try{
   const pending=JSON.parse(localStorage.getItem(PENDING_KEY)||'null');
-  if(!pending?.id||!/^\\d+\\.\\d+\\.\\d+$/.test(pending.version||''))return;
+  if(!pending?.id||!/^\d+\.\d+\.\d+$/.test(pending.version||''))return;
   // Não recarrega se houver qualquer registro ou rascunho salvo no aparelho.
   if(await hasUnsentLocalData())return;
   const {bundle}=await CapacitorUpdater.current();
