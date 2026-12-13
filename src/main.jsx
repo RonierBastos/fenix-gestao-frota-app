@@ -195,7 +195,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const [catalogConfirmDelete,setCatalogConfirmDelete]=useState(null);
  const [formOpen,setFormOpen]=useState(false),[editingRecordId,setEditingRecordId]=useState(null),[selectedVehicle,setSelectedVehicle]=useState('all');
  const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
- const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',side:'none',next_due_km:'',next_due_date:'',cost:'',notes:'',kmManual:false,dateManual:false});
+ const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',side:'none',next_due_km:'',next_due_date:'',cost:'',purchase_location:'',notes:'',kmManual:false,dateManual:false});
  const asOptional=n=>n===''||n===null||n===undefined?null:Number(n);
  const getRule=(itemId,vehicleId)=>{
    const item=catalog.find(i=>i.id===itemId);
@@ -236,7 +236,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   setLoading(true);setError('');
   const [c,r,d,vr,att]=await Promise.all([
    client.from('fenix_maintenance_items').select('id,name,description,active,interval_km,interval_months,alert_first_km,alert_second_km,alert_days,requires_side').order('name'),
-   client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,labor_cost,notes,created_at,fenix_maintenance_record_items(id,item_id,side,next_due_km,next_due_date,cost,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
+   client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,labor_cost,notes,created_at,fenix_maintenance_record_items(id,item_id,side,next_due_km,next_due_date,cost,purchase_location,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
    client.rpc('fenix_maintenance_due_summary'),
    client.from('fenix_maintenance_vehicle_rules').select('item_id,vehicle_id,interval_km,interval_months,alert_first_km,alert_second_km,alert_days'),
    client.from('fenix_maintenance_attachments').select('id,record_id,filename,mime_type,byte_size,storage_path,created_at').order('created_at',{ascending:false}).limit(1000)
@@ -455,7 +455,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   setSaving(true);setError('');
   const itemsPayload=form.items.map(x=>({item_id:x.item_id,side:x.side,next_due_km:Number(x.next_due_km),
     next_due_date:x.next_due_date||null,skip_date:!!(x.dateManual&&!x.next_due_date),
-    cost:x.cost===''?null:Number(x.cost),notes:x.notes||null}));
+    cost:x.cost===''?null:Number(x.cost),purchase_location:x.purchase_location?.trim()||null,notes:x.notes||null}));
   const {data:recordId,error:err}=editingRecordId
    ?await client.rpc('fenix_maintenance_update_record',{
      p_record_id:editingRecordId,p_performed_on:form.performed_on,p_odometer:odometer,
@@ -489,7 +489,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    const items=(record.fenix_maintenance_record_items||[]).map(ri=>({
     key:ri.id,item_id:ri.item_id,side:ri.side||'none',
     next_due_km:String(ri.next_due_km),next_due_date:ri.next_due_date||'',
-    cost:ri.cost==null?'':String(ri.cost),notes:ri.notes||'',kmManual:!getRule(ri.item_id,record.vehicle_id)?.interval_km,dateManual:true
+    cost:ri.cost==null?'':String(ri.cost),purchase_location:ri.purchase_location||'',notes:ri.notes||'',kmManual:!getRule(ri.item_id,record.vehicle_id)?.interval_km,dateManual:true
    }));
    setForm({vehicle_id:record.vehicle_id,performed_on:record.performed_on,odometer:String(record.odometer),
     workshop:record.workshop||'',labor_cost:record.labor_cost==null?'':String(record.labor_cost),
@@ -626,6 +626,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
         <small>Regra de meses: sempre contada da data deste serviço. Apague para não programar por data.</small>
        </label>
        <label>Valor da peça (R$) · opcional<input type="number" min="0" step="0.01" value={line.cost} onChange={e=>updateLine(line.key,'cost',e.target.value)}/></label>
+       <label>Onde a peça foi comprada · opcional<input type="text" maxLength={200} placeholder="Ex.: Autopeças Central, Mercado Livre..." value={line.purchase_location||''} onChange={e=>updateLine(line.key,'purchase_location',e.target.value)}/></label>
        <label className="fenix-maint-line-note">Observação do item<input value={line.notes} onChange={e=>updateLine(line.key,'notes',e.target.value)}/></label>
        {form.items.length>1&&<button type="button" className="secondary" onClick={()=>setForm(f=>({...f,items:f.items.filter(x=>x.key!==line.key)}))}>Remover</button>}
       </div>)}
@@ -677,7 +678,13 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     <h2>Histórico de serviços e comprovantes</h2><p className="muted">Registros anteriores permanecem preservados. Anexe notas fiscais, fotos, PDFs, vídeos ou áudios a qualquer manutenção.</p>
     {showRecords.length===0?<p className="muted">Nenhum serviço registrado.</p>:<div className="fenix-maint-history">{showRecords.map(r=><article key={r.id}>
       <div><strong>{vehicleNamed(r.vehicle_id)}</strong><span>{new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR')} · {Number(r.odometer).toLocaleString('pt-BR')} km</span></div>
-      <p>{(r.fenix_maintenance_record_items||[]).map(ri=>named(ri.item_id)+(ri.side&&ri.side!=='none'?' ('+(sideLabel[ri.side]||ri.side)+')':'')+' → '+Number(ri.next_due_km).toLocaleString('pt-BR')+' km'+(ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'')).join(' · ')}</p>
+      <div className="fenix-maint-history-lines">{(r.fenix_maintenance_record_items||[]).map(ri=>
+       <div key={ri.id} className="fenix-maint-history-item">
+         <strong>{named(ri.item_id)}{ri.side&&ri.side!=='none'?' ('+(sideLabel[ri.side]||ri.side)+')':''}</strong>
+         <span>Próxima troca: {Number(ri.next_due_km).toLocaleString('pt-BR')} km{ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):''}</span>
+         {ri.purchase_location&&<small>Comprado em: {ri.purchase_location}</small>}
+         {ri.cost!=null&&<small>Peça: {priceBRL(ri.cost)}</small>}
+       </div>)}</div>
       {r.workshop&&<small>Responsável: {r.workshop}</small>}
       {admin&&<div className="fenix-maint-history-edit"><button type="button" className="secondary" disabled={saving}
        onClick={()=>editRecord(r)}><Pencil size={15}/> Editar manutenção</button></div>}
