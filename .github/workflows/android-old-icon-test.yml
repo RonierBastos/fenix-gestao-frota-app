@@ -1,0 +1,95 @@
+name: Fênix - Teste APK antigo com ícone maior
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-old-icon-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: APK antigo + somente ícone maior
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Recuperar versão anterior do aplicativo sem OTA
+        run: |
+          set -euo pipefail
+          # Conserva o script atual que amplia o ícone e restaura todo
+          # o aplicativo da compilação de 13/12 anterior ao OTA.
+          cp scripts/generate_android_branding.py /tmp/fenix-branding.py
+          git checkout 53e0265d0f71b07cd13bdb1df40c2bd293bbdd4d -- src public index.html package.json vite.config.js capacitor.config.json
+          cp /tmp/fenix-branding.py scripts/generate_android_branding.py
+          echo "Aplicativo antigo restaurado; apenas o desenho do ícone foi aumentado."
+          if grep -q '@capgo/capacitor-updater' package.json; then
+            echo "ERRO: pacote OTA não pode entrar nesta versão de teste." >&2
+            exit 1
+          fi
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Instalar Android SDK
+        run: |
+          SDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Instalar mesmas dependências da compilação antiga
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
+
+      - name: Compilar aplicativo antigo
+        env:
+          VITE_SUPABASE_URL: https://lagqcyzboczcxwhezrhp.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_EpJjWatupAJKvXUc5KrSCA_pFOE-Ysc
+        run: npm run build
+
+      - name: Criar projeto Android como antes
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Aplicar somente ícone Fênix ampliado
+        run: |
+          python -m pip install --disable-pip-version-check --quiet pillow cairosvg
+          python scripts/generate_android_branding.py
+
+      - name: Compilar APK de teste
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Preparar APK para download privado
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk fenix-antigo-icone-maior.apk
+          ls -lh fenix-antigo-icone-maior.apk
+
+      - name: Anexar APK apenas ao workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix-antigo-icone-maior
+          path: fenix-antigo-icone-maior.apk
+          if-no-files-found: error
+          retention-days: 7
