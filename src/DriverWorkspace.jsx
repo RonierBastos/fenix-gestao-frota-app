@@ -265,6 +265,12 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    setWhatsappSaving(false);
  }
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
+ useEffect(()=>{
+  if(formOpen){
+   window.scrollTo({top:0,left:0,behavior:'instant'});
+   document.scrollingElement?.scrollTo(0,0);
+  }
+ },[formOpen]);
  const startNew=async()=>{
   if(!allowedVehicles.length){setMessage('Nenhum caminhão autorizado para novos abastecimentos. Solicite a vinculação ao administrador.');setTab('history');return;}
   let draft=null;
@@ -278,6 +284,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   setForm(f);setEditRecord(null);setReceipt(draft?.receipt||null);setOdometerPhoto(draft?.odometerPhoto||null);
   setMessage(draft?'Rascunho e fotos recuperados deste aparelho.':'');
   setFormOpen(true);
+  window.scrollTo(0,0);
  };
  const startEdit=f=>{
   if(f.created_by!==session.user.id||!canEditOnce||usedEdits.has(String(f.id))||!editWithinFiveDays(f)){setMessage('O prazo de 5 dias ou a edição única deste abastecimento já terminou.');return;}
@@ -357,7 +364,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   <div className="driver-app">
    <OfflineQueueStatus client={client} userId={session?.user?.id} onSent={reload}/>
    <header className="driver-header">
-    <div className="driver-header-mark"><Truck size={23}/></div>
+    <div className="driver-header-mark"><img src={import.meta.env.BASE_URL+'fenix-emblema.svg'} alt="Emblema Fênix"/></div>
     <div className="driver-header-user"><span>Olá, {name} 👋</span><strong>Fênix Auto Socorro</strong></div>
     <button className="driver-header-theme" type="button" onClick={onToggleTheme} title={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}
       aria-label={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}>{theme==='dark'?<Sun size={20}/>:<Moon size={20}/>}</button>
