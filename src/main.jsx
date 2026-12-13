@@ -178,8 +178,9 @@ function playLiveFuelingSound(context){
 }
 function fuelingAlertKey(event){return 'fuel:'+String(event.id)+':'+String(event.kind);}
 function maintenanceAlertKey(vehicle){
-  const phase=vehicle.status==='Manutenção próxima'?'upcoming':'in-progress';
-  return 'maintenance:'+String(vehicle.id)+':'+phase;
+ if(vehicle.maintenanceItemId)return 'maintenance:item:'+String(vehicle.id)+':'+vehicle.maintenanceItemId+':'+vehicle.recordId+':'+vehicle.status;
+ const phase=vehicle.status==='Manutenção próxima'?'upcoming':'in-progress';
+ return 'maintenance:'+String(vehicle.id)+':'+phase;
 }
 
 function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
@@ -234,7 +235,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   });
   setSaving(false);
   if(err){setError(err.message);return}
-  setFormOpen(false);notify('Manutenção registrada. As previsões deste item foram atualizadas automaticamente.');await refresh();
+  setFormOpen(false);notify('Manutenção registrada. As previsões deste item foram atualizadas automaticamente.');window.dispatchEvent(new Event('fenix:maintenance-updated'));await refresh();
  }
  function openRecord(){
   const vehicle=selectedVehicle==='all'?'':selectedVehicle;
@@ -331,6 +332,7 @@ function App(){
   const [assigningFuelingDriver,setAssigningFuelingDriver]=useState(false);
 
   const [alertSettings,setAlertSettings]=useState([]);
+  const [maintenanceDueAlerts,setMaintenanceDueAlerts]=useState([]);
   const [persistentAlerts,setPersistentAlerts]=useState([]);
   const persistentAlertsLoadSerialRef=useRef(0);
   const [persistentAlertEvents,setPersistentAlertEvents]=useState([]);
@@ -460,6 +462,19 @@ function App(){
    return ()=>{active=false};
  },[session?.user?.id]);
 
+ async function loadMaintenanceDueAlerts(){
+   if(!supabase||!session?.user?.id)return;
+   const {data,error}=await supabase.rpc('fenix_maintenance_due_summary');
+   if(error){console.warn('Avisos de manutenção:',error.message);return;}
+   setMaintenanceDueAlerts(data||[]);
+ }
+ useEffect(()=>{
+   if(!supabase||!session?.user?.id){setMaintenanceDueAlerts([]);return;}
+   loadMaintenanceDueAlerts();
+   const updated=()=>loadMaintenanceDueAlerts();
+   window.addEventListener('fenix:maintenance-updated',updated);
+   return()=>window.removeEventListener('fenix:maintenance-updated',updated);
+ },[session?.user?.id]);
  async function loadAlertSettings(){
    if(!supabase||!session)return;
    const {data,error}=await supabase.from('fenix_fuel_alert_settings')
@@ -782,14 +797,21 @@ function App(){
   useEffect(()=>{
     if(alertOccurrencesPage>alertOccurrencesPages)setAlertOccurrencesPage(alertOccurrencesPages);
   },[alertOccurrencesPage,alertOccurrencesPages]);
-  // Manutenção: por enquanto apenas status manual no cadastro da frota.
-  // Manutenções programadas e vencidas serão calculadas quando houver dados do módulo.
-  const maintenanceAttention=useMemo(()=>vehicles.filter(v=>
-    v.status==='Manutenção próxima'||v.status==='Em manutenção'
-  ).slice().sort((a,b)=>
-    (a.status==='Manutenção próxima'?0:1)-(b.status==='Manutenção próxima'?0:1)||
-    String(a.plate).localeCompare(String(b.plate))
-  ),[vehicles]);
+  // A revisão mais recente de cada item substitui seu prazo antigo; a auditoria histórica permanece.
+  const maintenanceAttention=useMemo(()=>{
+    const automatic=(maintenanceDueAlerts||[]).filter(d=>d.status!=='ok').map(d=>({
+      id:d.vehicle_id,plate:d.plate,model:d.model,
+      status:d.status==='overdue'?'Vencida':'Manutenção próxima',
+      notes:'',kind:'schedule',maintenanceItemId:d.item_id,recordId:d.record_id,
+      itemName:d.item_name,nextDueKm:d.next_due_km,nextDueDate:d.next_due_date,
+      currentKm:d.current_km,remainingKm:d.remaining_km,remainingDays:d.remaining_days
+    }));
+    const manual=vehicles.filter(v=>v.status==='Manutenção próxima'||v.status==='Em manutenção');
+    return [...automatic,...manual].sort((a,b)=>{
+      const score=x=>x.status==='Vencida'?0:x.status==='Manutenção próxima'?1:2;
+      return score(a)-score(b)||String(a.plate).localeCompare(String(b.plate));
+    });
+  },[vehicles,maintenanceDueAlerts]);
   const unreadFuelAlertCount=alertEvents.filter(a=>!readAlertKeys.has(fuelingAlertKey(a))).length;
   const unreadMaintenanceAlertCount=maintenanceAttention.filter(a=>!readAlertKeys.has(maintenanceAlertKey(a))).length;
   const unreadAlertCount=unreadFuelAlertCount+unreadMaintenanceAlertCount;
@@ -938,11 +960,11 @@ function App(){
    if(!supabase||!session?.user?.id){setLiveSyncStatus('offline');return;}
    let active=true,timerToRefresh=null;
    // Atualizações frequentes não devem sobrescrever parâmetros que o administrador está digitando.
-   const syncAll=()=>{if(active){loadFuelings();loadVehicles();loadAlertReads();loadAlertCaseSummaries();}};
+   const syncAll=()=>{if(active){loadFuelings();loadVehicles();loadAlertReads();loadAlertCaseSummaries();loadMaintenanceDueAlerts();}};
    const syncFuelings=()=>{
      if(!active)return;
      clearTimeout(timerToRefresh);
-     timerToRefresh=setTimeout(()=>{if(active){loadFuelings();loadAlertCaseSummaries();}},180);
+     timerToRefresh=setTimeout(()=>{if(active){loadFuelings();loadAlertCaseSummaries();loadMaintenanceDueAlerts();}},180);
    };
    const channel=supabase.channel('fenix-monitor-'+session.user.id)
      .on('postgres_changes',{event:'*',schema:'public',table:'fuelings'},syncFuelings)
@@ -2101,52 +2123,42 @@ function App(){
    </div>
    </div>}
    {alertCategory==='manutencoes'&&<div className="fenix-alert-section" aria-label="Alertas de manutenções">
-     <div className="fenix-alert-stats fenix-maintenance-stats">
-       <div className="panel"><small>Veículos em atenção</small><strong>{maintenanceAttention.length}</strong></div>
-       <div className="panel"><small>Manutenção próxima</small><strong>{maintenanceAttention.filter(v=>v.status==='Manutenção próxima').length}</strong></div>
-       <div className="panel"><small>Em manutenção</small><strong>{maintenanceAttention.filter(v=>v.status==='Em manutenção').length}</strong></div>
-     </div>
-     <div className="panel">
-       <div className="panel-heading"><div><h2>Veículos em atenção para manutenção</h2>
-         <p>Esta lista considera os status <b>Manutenção próxima</b> e <b>Em manutenção</b> informados no cadastro da frota.</p>
-       </div></div>
-       {filteredMaintenanceAttention.length===0?
-         <div className="empty">{maintenanceAttention.length===0
-           ?'Nenhum veículo está marcado como manutenção próxima ou em manutenção.'
-           :'Nenhum alerta de manutenção corresponde ao filtro de leitura selecionado.'}</div>:
-         <div className="fenix-maintenance-alert-list">
-           {filteredMaintenanceAttention.map(vehicle=><article key={vehicle.id}
- className={'fenix-maintenance-alert-item '+(readAlertKeys.has(maintenanceAlertKey(vehicle))?'fenix-alert-read':'fenix-alert-unread')}>
-             <span className={'fenix-maintenance-alert-icon '+(vehicle.status==='Manutenção próxima'?'next':'active')}><Wrench size={20}/></span>
-             <div className="fenix-maintenance-alert-info">
-               <strong>{vehicle.plate} · {vehicle.model}</strong>
-               <span className="fenix-maintenance-alert-pill">{vehicle.status}</span>
-               <span className={'fenix-alert-read-pill '+(readAlertKeys.has(maintenanceAlertKey(vehicle))?'is-read':'is-unread')}>
-                 {alertReadsReady?(readAlertKeys.has(maintenanceAlertKey(vehicle))?'Lido':'Não lido'):'Carregando'}
-               </span>
-               <small>{vehicle.status==='Manutenção próxima'
-                 ?'Atenção: o cadastro indica que a manutenção está próxima.'
-                 :'Em andamento: veículo marcado como em manutenção.'}</small>
-               {vehicle.notes&&<p>Observações do cadastro: {vehicle.notes}</p>}
-             </div>
-             <div className="fenix-alert-actions">
-               <button type="button" className="secondary fenix-alert-toggle-read"
-                 disabled={!alertReadsReady||alertReadBusy}
-                 onClick={()=>markAlertRead(maintenanceAlertKey(vehicle),!readAlertKeys.has(maintenanceAlertKey(vehicle)))}>
-                 <CheckCircle2 size={16}/>{readAlertKeys.has(maintenanceAlertKey(vehicle))?'Marcar como não lido':'Marcar como lido'}
-               </button>
-               <button type="button" className="secondary" onClick={()=>{
-                 setSearch(vehicle.plate);setStatusFilter('Todos');setPage('Veículos');
-               }}>Ver veículo</button>
-             </div>
-           </article>)}
-         </div>}
-     </div>
-     <div className="panel fenix-maintenance-roadmap">
-       <div><Wrench size={23}/><h2>Alertas preventivos por quilometragem e data</h2></div>
-       <p>O módulo <b>Manutenção</b> ainda está em desenvolvimento. Por enquanto, os avisos desta área vêm apenas dos status cadastrados nos veículos. A Fênix <b>ainda não calcula automaticamente</b> revisões vencidas, troca de óleo ou manutenção por prazo.</p>
-       <p>Quando os planos e serviços dos caminhões estiverem cadastrados, os vencimentos por KM e data aparecerão aqui, separados dos alertas de abastecimento.</p>
-     </div>
+    <div className="fenix-alert-stats fenix-maintenance-stats">
+      <div className="panel"><small>Alertas de manutenção</small><strong>{maintenanceAttention.length}</strong></div>
+      <div className="panel"><small>Vencidas</small><strong>{maintenanceAttention.filter(v=>v.status==='Vencida').length}</strong></div>
+      <div className="panel"><small>Próximas</small><strong>{maintenanceAttention.filter(v=>v.status==='Manutenção próxima').length}</strong></div>
+    </div>
+    <div className="panel">
+      <div className="panel-heading"><div><h2>Manutenções próximas e vencidas</h2>
+        <p>Apenas a última manutenção de cada item conta para os avisos. O primeiro limite atingido (km ou data) gera alerta.</p>
+      </div></div>
+      {filteredMaintenanceAttention.length===0?<div className="empty">Nenhum alerta de manutenção ativo.</div>:
+       <div className="fenix-maintenance-alert-list">
+        {filteredMaintenanceAttention.map(item=><article key={maintenanceAlertKey(item)}
+          className={'fenix-maintenance-alert-item '+(readAlertKeys.has(maintenanceAlertKey(item))?'fenix-alert-read':'fenix-alert-unread')}>
+          <span className={'fenix-maintenance-alert-icon '+(item.status==='Vencida'?'active':'next')}><Wrench size={20}/></span>
+          <div className="fenix-maintenance-alert-info">
+            <strong>{item.plate} · {item.kind==='schedule'?item.itemName:item.model}</strong>
+            <span className="fenix-maintenance-alert-pill">{item.status}</span>
+            <span className={'fenix-alert-read-pill '+(readAlertKeys.has(maintenanceAlertKey(item))?'is-read':'is-unread')}>
+              {readAlertKeys.has(maintenanceAlertKey(item))?'Lido':'Não lido'}
+            </span>
+            {item.kind==='schedule'?<small>Próxima troca: {Number(item.nextDueKm).toLocaleString('pt-BR')} km
+              {item.nextDueDate&&' ou '+new Date(item.nextDueDate+'T12:00:00').toLocaleDateString('pt-BR')}
+              {' · Atual: '+Number(item.currentKm).toLocaleString('pt-BR')+' km'}
+            </small>:<small>Status registrado manualmente no cadastro do caminhão.</small>}
+            {item.notes&&<p>{item.notes}</p>}
+          </div>
+          <div className="fenix-alert-actions">
+            <button type="button" className="secondary" disabled={!alertReadsReady||alertReadBusy}
+              onClick={()=>markAlertRead(maintenanceAlertKey(item),!readAlertKeys.has(maintenanceAlertKey(item)))}>
+              <CheckCircle2 size={16}/>{readAlertKeys.has(maintenanceAlertKey(item))?'Marcar como não lido':'Marcar como lido'}
+            </button>
+            <button type="button" className="secondary" onClick={()=>setPage('Manutenção')}>Ver manutenções</button>
+          </div>
+        </article>)}
+       </div>}
+    </div>
    </div>}
  </section>}
 }
