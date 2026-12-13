@@ -187,6 +187,8 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const [catalog,setCatalog]=useState([]),[records,setRecords]=useState([]),[due,setDue]=useState([]);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState('');
  const [catalogOpen,setCatalogOpen]=useState(false),[newItemName,setNewItemName]=useState('');
+ const [catalogEditId,setCatalogEditId]=useState(null),[catalogEditName,setCatalogEditName]=useState(''),[catalogEditDescription,setCatalogEditDescription]=useState('');
+ const [catalogConfirmDelete,setCatalogConfirmDelete]=useState(null);
  const [formOpen,setFormOpen]=useState(false),[selectedVehicle,setSelectedVehicle]=useState('all');
  const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
  const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',next_due_km:'',next_due_date:'',cost:'',notes:''});
@@ -219,7 +221,28 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   const {error:err}=await client.rpc('fenix_maintenance_create_catalog_item',{p_name:newItemName.trim(),p_description:null});
   setSaving(false);
   if(err){setError(err.message);return}
-  setNewItemName('');setCatalogOpen(false);notify('Item cadastrado.');await refresh();
+  setNewItemName('');notify('Item cadastrado.');await refresh();
+ }
+
+ function beginCatalogEdit(item){
+   setCatalogConfirmDelete(null);
+   setCatalogEditId(item.id);setCatalogEditName(item.name);setCatalogEditDescription(item.description||'');setError('');
+ }
+ async function manageCatalog(action,item){
+   if(!admin||saving)return;
+   if(action==='edit'&&(!catalogEditName.trim()||catalogEditName.trim().length<2))return setError('Informe um nome de item válido.');
+   setSaving(true);setError('');
+   const {error:err}=await client.rpc('fenix_maintenance_manage_catalog_item',{
+     p_item_id:item.id,p_action:action,
+     p_name:action==='edit'?catalogEditName.trim():null,
+     p_description:action==='edit'?catalogEditDescription.trim():null
+   });
+   setSaving(false);
+   if(err){setError(err.message);return}
+   setCatalogEditId(null);setCatalogConfirmDelete(null);
+   notify(action==='edit'?'Item de manutenção atualizado.':action==='archive'?'Item excluído do catálogo ativo; histórico preservado.':'Item reativado.');
+   window.dispatchEvent(new Event('fenix:maintenance-updated'));
+   await refresh();
  }
  async function saveRecord(e){
   e.preventDefault();if(saving||!form.vehicle_id)return;
@@ -257,10 +280,45 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    </div>
    {error&&<div className="fenix-alert-error" role="alert">{error}</div>}
    {catalogOpen&&admin&&<div className="panel fenix-maint-catalog">
-    <h2>Catálogo de serviços</h2><p className="muted">Somente o administrador cria os itens disponíveis para registro.</p>
+    <h2>Catálogo de serviços</h2><p className="muted">Somente o administrador pode cadastrar, editar ou excluir itens. A exclusão desativa o item para novos registros, sem apagar manutenções ou alertas já programados.</p>
     <form onSubmit={saveCatalog} className="fenix-maint-inline"><input required minLength={2} maxLength={100} placeholder="Ex.: Troca de óleo do motor" value={newItemName} onChange={e=>setNewItemName(e.target.value)}/>
     <button className="primary" disabled={saving||!newItemName.trim()}>Adicionar item</button></form>
-    <div className="fenix-maint-tags">{catalog.map(x=><span key={x.id}>{x.name}</span>)}</div>
+    <div className="fenix-maint-catalog-list">
+      {catalog.length===0&&<p className="muted">Nenhum item cadastrado.</p>}
+      {catalog.map(item=><article key={item.id} className={'fenix-maint-catalog-item'+(item.active?'':' is-archived')}>
+        <div className="fenix-maint-catalog-item-content">
+         <strong>{item.name}</strong>
+         {item.description&&<small>{item.description}</small>}
+         {!item.active&&<span className="fenix-maint-archived-badge">Excluído do cadastro ativo</span>}
+        </div>
+        {catalogEditId===item.id?
+          <form className="fenix-maint-catalog-edit" onSubmit={e=>{e.preventDefault();manageCatalog('edit',item)}}>
+           <label>Nome do item<input required minLength={2} maxLength={100} value={catalogEditName}
+             onChange={e=>setCatalogEditName(e.target.value)}/></label>
+           <label>Descrição (opcional)<input maxLength={1000} value={catalogEditDescription}
+             onChange={e=>setCatalogEditDescription(e.target.value)}/></label>
+           <div className="fenix-maint-catalog-actions">
+             <button type="button" className="secondary" disabled={saving} onClick={()=>setCatalogEditId(null)}>Cancelar</button>
+             <button type="submit" className="primary" disabled={saving||catalogEditName.trim().length<2}>Salvar alterações</button>
+           </div>
+          </form>:
+          <div className="fenix-maint-catalog-actions">
+           {item.active?<><button type="button" className="secondary" disabled={saving}
+               onClick={()=>beginCatalogEdit(item)}><Pencil size={14}/> Editar</button>
+             <button type="button" className="secondary fenix-maint-danger" disabled={saving}
+               onClick={()=>{setCatalogEditId(null);setCatalogConfirmDelete(item.id)}}><Trash2 size={14}/> Excluir</button>
+           </>:<button type="button" className="secondary" disabled={saving}
+             onClick={()=>manageCatalog('restore',item)}>Reativar</button>}
+          </div>}
+         {catalogConfirmDelete===item.id&&<div className="fenix-maint-catalog-confirm" role="group" aria-label={'Confirmar exclusão de '+item.name}>
+           <p>Excluir <b>{item.name}</b> da lista de novos serviços? O histórico e os prazos das manutenções já registradas serão preservados.</p>
+           <div className="fenix-maint-catalog-actions">
+             <button type="button" className="secondary" disabled={saving} onClick={()=>setCatalogConfirmDelete(null)}>Cancelar</button>
+             <button type="button" className="primary fenix-maint-danger-button" disabled={saving} onClick={()=>manageCatalog('archive',item)}>Confirmar exclusão</button>
+           </div>
+         </div>}
+       </article>)}
+     </div>
    </div>}
    {formOpen&&<div className="panel fenix-maint-form-panel">
      <div className="fenix-maint-head"><h2>Registrar manutenção realizada</h2><button type="button" className="secondary" onClick={()=>setFormOpen(false)}>Fechar</button></div>
