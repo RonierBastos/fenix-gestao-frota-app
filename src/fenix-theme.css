@@ -1929,3 +1929,15 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
 .fenix-maint-due-page-controls button{font-size:12px;padding:8px 12px}
 .fenix-maint-due-page-controls button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:630px){.fenix-maint-due-actions{width:100%;justify-content:space-between}.fenix-maint-due-actions select{flex:1 1 160px;min-width:0}.fenix-maint-due-pagination{justify-content:center}.fenix-maint-due-page-controls{justify-content:center}}
+
+
+/* Histórico de manutenção: pesquisa e consulta progressiva de detalhes */
+.fenix-maint-history-search{display:flex;align-items:center;gap:10px;max-width:760px;margin:16px 0 7px;padding:7px 12px;border:1px solid var(--fx-border);border-radius:11px;background:var(--fx-surface)}
+.fenix-maint-history-search>svg{flex:0 0 auto;color:var(--fx-muted)}
+.fenix-maint-history-search input{flex:1;min-width:0;border:0!important;outline:0;background:transparent!important;box-shadow:none!important;color:var(--fx-ink)}
+.fenix-maint-history-search button{flex:0 0 auto}
+.fenix-maint-history-count{margin:0 0 14px;font-size:12px}
+.fenix-maint-history-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.fenix-maint-details-toggle{font-size:12px;padding:7px 10px;white-space:nowrap}
+.fenix-maint-history-details{border-top:1px solid var(--fx-border)}
+@media(max-width:600px){.fenix-maint-service-header{flex-wrap:wrap}.fenix-maint-history-actions{width:100%;justify-content:space-between}.fenix-maint-history-search{max-width:100%}}
