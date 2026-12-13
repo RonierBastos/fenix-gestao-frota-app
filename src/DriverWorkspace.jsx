@@ -17,8 +17,20 @@ const brazilMonthLabel=(value)=>{const label=new Intl.DateTimeFormat('pt-BR',{ti
 const fuelUnit=t=>t==='GNV'?'m³':'L';
 function useRecords(client,user){
  const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[allowedVehicleIds,setAllowedVehicleIds]=useState([]),[metrics,setMetrics]=useState({per_record:[],monthly:[],arla:[],annual:[]}),[thresholds,setThresholds]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const accessCacheKey='fenix-driver-access:'+user?.id;
+ const loadCachedAccess=()=>{
+  if(!user?.id)return;
+  try{
+   const cached=JSON.parse(localStorage.getItem(accessCacheKey)||'null');
+   if(cached&&Array.isArray(cached.vehicles)&&Array.isArray(cached.allowedVehicleIds)){
+    setVehicles(cached.vehicles);setAllowedVehicleIds(cached.allowedVehicleIds);
+   }
+  }catch{}
+ };
  const reload=async()=>{
   if(!client||!user)return;
+  loadCachedAccess();
+  if(!navigator.onLine){setLoading(false);setError('Sem internet: use os veículos autorizados armazenados neste aparelho.');return}
   const [v,f,access,metricResult,thresholdResult]=await Promise.all([
     client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),
     client.from('fuelings').select('*,vehicles(plate,model)').eq('driver_id',user.id).is('deleted_at',null).order('fueling_at',{ascending:false}),
@@ -28,13 +40,20 @@ function useRecords(client,user){
   ]);
   if(v.error||f.error||access.error||metricResult.error||thresholdResult.error){
     setError(v.error?.message||f.error?.message||access.error?.message||metricResult.error?.message||thresholdResult.error?.message||'Não foi possível atualizar os dados.');
-    setAllowedVehicleIds([]);
+    if(!v.error&&!access.error){
+     setVehicles(v.data||[]);setAllowedVehicleIds((access.data||[]).map(x=>x.vehicle_id));
+    }
   }else{
     setError('');setVehicles(v.data||[]);
     setFuelings((f.data||[]).sort((a,b)=>new Date(recordTime(b))-new Date(recordTime(a))));
     setAllowedVehicleIds((access.data||[]).map(x=>x.vehicle_id));
     setMetrics(metricResult.data||{per_record:[],monthly:[],arla:[],annual:[]});
     setThresholds(thresholdResult.data||[]);
+  }
+  if(!v.error&&!access.error){
+   try{localStorage.setItem(accessCacheKey,JSON.stringify({
+    vehicles:v.data||[],allowedVehicleIds:(access.data||[]).map(x=>x.vehicle_id)
+   }))}catch{}
   }
   setLoading(false);
  };
