@@ -40,19 +40,19 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Instalar SDK Android 17
+      - name: Instalar SDK Android 16
         run: |
           SDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0"
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
 
       - name: Instalar dependências do aplicativo web
         run: npm install --no-audit --no-fund
 
       - name: Instalar Capacitor para esta compilação
-        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@9.1.1 @capacitor/cli@9.1.1 @capacitor/android@9.1.1
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
 
       - name: Compilar aplicação para o celular
         env:
