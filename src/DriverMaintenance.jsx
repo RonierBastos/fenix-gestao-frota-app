@@ -30,13 +30,29 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
  };
  const load=async()=>{
   setLoading(true);setError('');
-  const [i,r]=await Promise.all([
-   client.from('fenix_maintenance_items').select('id,name,active,requires_side,interval_km,interval_months').order('name'),
-   client.from('fenix_maintenance_vehicle_rules').select('item_id,vehicle_id,interval_km,interval_months')
-  ]);
-  setLoading(false);
-  if(i.error||r.error){setError(i.error?.message||r.error?.message);return}
-  setItems(i.data||[]);setRules(r.data||[]);
+  const key='fenix-driver-maintenance-catalog:'+userId;
+  let cached=false;
+  try{
+   const local=JSON.parse(localStorage.getItem(key)||'null');
+   if(local&&Array.isArray(local.items)&&Array.isArray(local.rules)){
+    setItems(local.items);setRules(local.rules);cached=true;
+   }
+  }catch{}
+  if(!navigator.onLine){
+   setLoading(false);
+   if(!cached)setError('Sem conexão e ainda não existem itens de manutenção armazenados. Abra este módulo uma vez com internet.');
+   return;
+  }
+  try{
+   const [i,r]=await Promise.all([
+    client.from('fenix_maintenance_items').select('id,name,active,requires_side,interval_km,interval_months').order('name'),
+    client.from('fenix_maintenance_vehicle_rules').select('item_id,vehicle_id,interval_km,interval_months')
+   ]);
+   if(i.error||r.error){if(!cached)setError(i.error?.message||r.error?.message);return}
+   setItems(i.data||[]);setRules(r.data||[]);
+   try{localStorage.setItem(key,JSON.stringify({items:i.data||[],rules:r.data||[]}))}catch{}
+  }catch(e){if(!cached)setError(e?.message||'Não foi possível carregar itens de manutenção.')}
+  finally{setLoading(false)}
  };
  useEffect(()=>{if(client)load()},[client,allowedVehicleIds.join(',')]);
  const suggest=(line,vehicle_id,odometer,performed_on)=>{
