@@ -93,7 +93,6 @@ export default function DriverMaintenance({client,vehicles,allowedVehicleIds}){
  if(!allowed.length)return <section className="driver-maint"><p>Nenhum caminhão foi autorizado para manutenção. Solicite ao administrador a vinculação.</p></section>;
  return <section className="driver-maint">
   <div className="driver-maint-head"><h2>Registrar manutenção</h2><button type="button" onClick={load} title="Atualizar itens"><RefreshCw size={18}/></button></div>
-  <p>Este módulo permite somente registrar uma nova manutenção nos caminhões autorizados. O histórico e a edição ficam disponíveis apenas para a administração.</p>
   {error&&<div className="driver-flash is-error" role="alert">{error}</div>}
   {notice&&<div className="driver-flash" role="status">{notice}</div>}
   {loading?<p>Carregando itens...</p>:<form className="driver-maint-form" onSubmit={save}>
