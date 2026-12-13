@@ -184,26 +184,64 @@ function maintenanceAlertKey(vehicle){
 }
 
 function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
- const [catalog,setCatalog]=useState([]),[records,setRecords]=useState([]),[due,setDue]=useState([]);
+ const [catalog,setCatalog]=useState([]),[records,setRecords]=useState([]),[due,setDue]=useState([]),[vehicleRules,setVehicleRules]=useState([]);
+ const [ruleItemId,setRuleItemId]=useState(null),[ruleVehicleId,setRuleVehicleId]=useState('');
+ const [ruleForm,setRuleForm]=useState({interval_km:'',interval_months:'',alert_first_km:'2000',alert_second_km:'1000',alert_days:'30',requires_side:false});
+ const [vehicleRuleForm,setVehicleRuleForm]=useState({interval_km:'',interval_months:'',alert_first_km:'',alert_second_km:'',alert_days:''});
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState('');
  const [catalogOpen,setCatalogOpen]=useState(false),[newItemName,setNewItemName]=useState('');
  const [catalogEditId,setCatalogEditId]=useState(null),[catalogEditName,setCatalogEditName]=useState(''),[catalogEditDescription,setCatalogEditDescription]=useState('');
  const [catalogConfirmDelete,setCatalogConfirmDelete]=useState(null);
  const [formOpen,setFormOpen]=useState(false),[selectedVehicle,setSelectedVehicle]=useState('all');
  const localToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
- const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',next_due_km:'',next_due_date:'',cost:'',notes:''});
+ const blankLine=()=>({key:Math.random().toString(36).slice(2),item_id:'',side:'none',next_due_km:'',next_due_date:'',cost:'',notes:'',kmManual:false,dateManual:false});
+ const asOptional=n=>n===''||n===null||n===undefined?null:Number(n);
+ const getRule=(itemId,vehicleId)=>{
+   const item=catalog.find(i=>i.id===itemId);
+   const override=vehicleRules.find(v=>v.item_id===itemId&&v.vehicle_id===vehicleId);
+   return item?{...item,interval_km:override?.interval_km??item.interval_km,
+      interval_months:override?.interval_months??item.interval_months,
+      alert_first_km:override?.alert_first_km??item.alert_first_km,
+      alert_second_km:override?.alert_second_km??item.alert_second_km,
+      alert_days:override?.alert_days??item.alert_days}:null;
+ };
+ function suggestDate(day,months){
+   if(!day||!months)return '';
+   const bits=day.split('-').map(Number);
+   if(bits.length!==3||bits.some(n=>!n))return '';
+   const d=new Date(bits[0],bits[1]-1,1,12);
+   d.setMonth(d.getMonth()+Number(months));
+   d.setDate(Math.min(bits[2],new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
+   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+ }
+ const suggestLine=(line,f,force=false)=>{
+   if(!line.item_id)return line;
+   const rule=getRule(line.item_id,f.vehicle_id);
+   if(!rule)return line;
+   const km=Number(f.odometer);
+   return {...line,
+     next_due_km:(!line.kmManual||force)&&rule.interval_km&&Number.isSafeInteger(km)&&km>=0?String(km+Number(rule.interval_km)):line.next_due_km,
+     next_due_date:(!line.dateManual||force)&&rule.interval_months?suggestDate(f.performed_on,rule.interval_months):line.next_due_date
+   };
+ };
+ const reviseForm=(field,value)=>setForm(f=>{
+  const next={...f,[field]:value};
+  if(['vehicle_id','performed_on','odometer'].includes(field))next.items=f.items.map(line=>suggestLine(line,next));
+  return next;
+ });
  const [form,setForm]=useState({vehicle_id:'',performed_on:localToday(),odometer:'',workshop:'',notes:'',items:[blankLine()]});
  async function refresh(){
   if(!client)return;
   setLoading(true);setError('');
-  const [c,r,d]=await Promise.all([
-   client.from('fenix_maintenance_items').select('id,name,description,active').order('name'),
-   client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,notes,created_at,fenix_maintenance_record_items(id,item_id,next_due_km,next_due_date,cost,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
-   client.rpc('fenix_maintenance_due_summary')
+  const [c,r,d,vr]=await Promise.all([
+   client.from('fenix_maintenance_items').select('id,name,description,active,interval_km,interval_months,alert_first_km,alert_second_km,alert_days,requires_side').order('name'),
+   client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,notes,created_at,fenix_maintenance_record_items(id,item_id,side,next_due_km,next_due_date,cost,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
+   client.rpc('fenix_maintenance_due_summary'),
+   client.from('fenix_maintenance_vehicle_rules').select('item_id,vehicle_id,interval_km,interval_months,alert_first_km,alert_second_km,alert_days')
   ]);
   setLoading(false);
-  if(c.error||r.error||d.error){setError(c.error?.message||r.error?.message||d.error?.message);return}
-  setCatalog(c.data||[]);setRecords(r.data||[]);setDue(d.data||[]);
+  if(c.error||r.error||d.error||vr.error){setError(c.error?.message||r.error?.message||d.error?.message||vr.error?.message);return}
+  setCatalog(c.data||[]);setRecords(r.data||[]);setDue(d.data||[]);setVehicleRules(vr.data||[]);
  }
  useEffect(()=>{refresh()},[client]);
  const named=id=>catalog.find(x=>x.id===id)?.name||'Item';
@@ -214,7 +252,16 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   at1000:shown.filter(x=>x.status==='upcoming_1000').length,
   at2000:shown.filter(x=>x.status==='upcoming_2000').length,
   ok:shown.filter(x=>x.status==='ok').length};
- function updateLine(key,field,value){setForm(f=>({...f,items:f.items.map(x=>x.key===key?{...x,[field]:value}:x)}))}
+ function updateLine(key,field,value){
+  setForm(f=>({...f,items:f.items.map(x=>{
+    if(x.key!==key)return x;
+    if(field==='item_id')return suggestLine({...x,item_id:value,side:'none',
+      next_due_km:'',next_due_date:'',kmManual:false,dateManual:false},f,true);
+    if(field==='next_due_km')return {...x,next_due_km:value,kmManual:true};
+    if(field==='next_due_date')return {...x,next_due_date:value,dateManual:true};
+    return {...x,[field]:value};
+  })}));
+ }
  async function saveCatalog(e){
   e.preventDefault();if(!admin||saving)return;
   setSaving(true);setError('');
@@ -244,6 +291,53 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    window.dispatchEvent(new Event('fenix:maintenance-updated'));
    await refresh();
  }
+
+ function openRules(item){
+   setRuleItemId(item.id);setCatalogEditId(null);setCatalogConfirmDelete(null);setRuleVehicleId('');
+   setRuleForm({interval_km:String(item.interval_km??''),interval_months:String(item.interval_months??''),
+     alert_first_km:String(item.alert_first_km??2000),alert_second_km:String(item.alert_second_km??1000),
+     alert_days:String(item.alert_days??30),requires_side:!!item.requires_side});
+   setVehicleRuleForm({interval_km:'',interval_months:'',alert_first_km:'',alert_second_km:'',alert_days:''});
+ }
+ function changeVehicleRuleSelection(vehicleId,itemId){
+   setRuleVehicleId(vehicleId);
+   const old=vehicleRules.find(v=>v.item_id===itemId&&v.vehicle_id===vehicleId);
+   setVehicleRuleForm({interval_km:String(old?.interval_km??''),interval_months:String(old?.interval_months??''),
+    alert_first_km:String(old?.alert_first_km??''),alert_second_km:String(old?.alert_second_km??''),
+    alert_days:String(old?.alert_days??'')});
+ }
+ async function saveItemRules(e,item){
+   e.preventDefault();if(!admin||saving)return;
+   const first=Number(ruleForm.alert_first_km),second=Number(ruleForm.alert_second_km);
+   if(!Number.isSafeInteger(first)||!Number.isSafeInteger(second)||first<=second||second<0)
+    return setError('O primeiro aviso deve ter mais quilômetros de antecedência do que o segundo.');
+   setSaving(true);setError('');
+   const {error:err}=await client.rpc('fenix_maintenance_set_item_rules',{
+     p_item_id:item.id,p_interval_km:asOptional(ruleForm.interval_km),
+     p_interval_months:asOptional(ruleForm.interval_months),
+     p_alert_first_km:first,p_alert_second_km:second,
+     p_alert_days:Number(ruleForm.alert_days),p_requires_side:ruleForm.requires_side
+   });
+   setSaving(false);
+   if(err){setError(err.message);return}
+   notify('Regras padrão do item atualizadas.');window.dispatchEvent(new Event('fenix:maintenance-updated'));await refresh();
+ }
+ async function saveVehicleRule(e,item){
+   e.preventDefault();if(!admin||saving||!ruleVehicleId)return;
+   setSaving(true);setError('');
+   const {error:err}=await client.rpc('fenix_maintenance_set_vehicle_rules',{
+     p_item_id:item.id,p_vehicle_id:ruleVehicleId,
+     p_interval_km:asOptional(vehicleRuleForm.interval_km),
+     p_interval_months:asOptional(vehicleRuleForm.interval_months),
+     p_alert_first_km:asOptional(vehicleRuleForm.alert_first_km),
+     p_alert_second_km:asOptional(vehicleRuleForm.alert_second_km),
+     p_alert_days:asOptional(vehicleRuleForm.alert_days)
+   });
+   setSaving(false);
+   if(err){setError(err.message);return}
+   notify('Exceção do caminhão salva. Campos em branco herdam o padrão do item.');
+   window.dispatchEvent(new Event('fenix:maintenance-updated'));await refresh();
+ }
  async function saveRecord(e){
   e.preventDefault();if(saving||!form.vehicle_id)return;
   const odometer=Number(form.odometer);
@@ -251,12 +345,25 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   if(form.items.some(x=>!x.item_id||!Number.isSafeInteger(Number(x.next_due_km))||Number(x.next_due_km)<=odometer)){
    setError('Selecione cada item e indique sua próxima troca em km, maior que o km do serviço.');return;
   }
-  if(new Set(form.items.map(x=>x.item_id)).size!==form.items.length){setError('Um mesmo item não pode aparecer duas vezes no mesmo registro.');return}
+  const chosen=new Set();
+  for(const line of form.items){
+   const item=catalog.find(i=>i.id===line.item_id);
+   if(!item){setError('Selecione um item válido.');return}
+   if(item.requires_side&&!['left','right','both'].includes(line.side)){
+     setError('Selecione lado esquerdo, direito ou ambos para '+item.name);return;
+   }
+   const sides=item.requires_side?(line.side==='both'?['left','right']:[line.side]):['none'];
+   for(const side of sides){
+    const key=line.item_id+':'+side;
+    if(chosen.has(key)){setError('O item '+item.name+' possui lado repetido no mesmo registro.');return}
+    chosen.add(key);
+   }
+  }
   setSaving(true);setError('');
   const {error:err}=await client.rpc('fenix_maintenance_save_record',{
    p_vehicle_id:form.vehicle_id,p_performed_on:form.performed_on,p_odometer:odometer,
    p_workshop:form.workshop||null,p_notes:form.notes||null,
-   p_items:form.items.map(x=>({item_id:x.item_id,next_due_km:Number(x.next_due_km),
+   p_items:form.items.map(x=>({item_id:x.item_id,side:x.side,next_due_km:Number(x.next_due_km),
     next_due_date:x.next_due_date||null,cost:x.cost===''?null:Number(x.cost),notes:x.notes||null}))
   });
   setSaving(false);
@@ -268,6 +375,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   setForm({vehicle_id:vehicle,performed_on:localToday(),odometer:String(vehicles.find(x=>x.id===vehicle)?.odometer||''),
    workshop:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
  }
+ const sideLabel={none:'',left:'Esquerdo',right:'Direito'};
  const statusLabel={overdue:'Vencida',upcoming_1000:'Faltam até 1.000 km',upcoming_2000:'Faltam até 2.000 km / 30 dias',ok:'Em dia'};
  return <section className="content fenix-maintenance-page">
    <div className="page-heading">
