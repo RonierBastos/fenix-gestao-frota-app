@@ -205,6 +205,8 @@ function App(){
   const [alertSettings,setAlertSettings]=useState([]);
   const [persistentAlerts,setPersistentAlerts]=useState([]);
   const [persistentAlertEvents,setPersistentAlertEvents]=useState([]);
+  const [alertActorNames,setAlertActorNames]=useState({});
+  const [alertFuelingAudit,setAlertFuelingAudit]=useState([]);
   const [persistentAlertError,setPersistentAlertError]=useState('');
   const [alertHistoryFilter,setAlertHistoryFilter]=useState('ativos');
   const [reviewingCase,setReviewingCase]=useState(null);
@@ -440,14 +442,18 @@ function App(){
  }
  async function loadPersistentAlerts(){
    if(!supabase||!session?.user?.id)return;
-   const [cases,events]=await Promise.all([
+   const [cases,events,actors,changes]=await Promise.all([
      supabase.from('fenix_fuel_alert_cases').select('*').order('first_detected_at',{ascending:false}).limit(800),
-     supabase.from('fenix_fuel_alert_case_events').select('*').order('happened_at',{ascending:false}).limit(1000)
+     supabase.from('fenix_fuel_alert_case_events').select('*').order('happened_at',{ascending:false}).limit(1000),
+     supabase.from('profiles').select('id,full_name').limit(500),
+     supabase.from('fenix_fueling_audit').select('fueling_id,actor_id,changed_at,action,old_record,new_record').order('changed_at',{ascending:false}).limit(1000)
    ]);
    if(cases.error||events.error){setPersistentAlertError(cases.error?.message||events.error?.message);return;}
    setPersistentAlertError('');
    setPersistentAlerts(cases.data||[]);
    setPersistentAlertEvents(events.data||[]);
+   if(!actors.error)setAlertActorNames(Object.fromEntries((actors.data||[]).map(p=>[p.id,p.full_name])));
+   if(!changes.error)setAlertFuelingAudit(changes.data||[]);
  }
  async function markCaseInReview(id){
    if(!supabase||reviewingCase)return;
@@ -1917,6 +1923,13 @@ function App(){
          const vehicle=vehicles.find(v=>v.id===c.vehicle_id);
          const changes=persistentAlertEvents.filter(e=>e.case_id===c.id);
          const last=changes[0];
+         const correction=alertFuelingAudit.find(a=>a.fueling_id===String(c.fueling_id)&&c.resolved_at&&
+           Math.abs(new Date(a.changed_at).getTime()-new Date(c.resolved_at).getTime())<120000&&a.action!=='insert');
+         const changedFields=correction?Object.keys(correction.new_record||{}).filter(k=>
+           JSON.stringify(correction.old_record?.[k])!==JSON.stringify(correction.new_record?.[k])&&
+           !['edited_at','edited_by','correction_reason'].includes(k)).map(k=>
+             ({odometer:'quilometragem',liters:'litros',fuel_type:'combustível',fueling_at:'data/hora',
+               tank_fill_status:'tanque',vehicle_id:'caminhão',driver_id:'motorista',deleted_at:'exclusão'}[k]||k)):[];
          return <article className="fenix-case-history-item" key={c.id}>
            <div><b>{vehicle?.plate||'Veículo'} · {c.title}</b>
              <span className={'fenix-case-status is-'+c.status}>{c.status==='resolved'?'🟢 Resolvido':c.status==='in_review'?'🟡 Em análise':'🔴 Pendente'}</span></div>
@@ -1925,7 +1938,8 @@ function App(){
            <p>{c.status==='resolved'?(c.resolution_reason||'Normalizado automaticamente.'):c.description}</p>
            <small>Última movimentação: {last?(({'detected':'Detectado','in_review':'Em análise','resolved':'Resolvido automaticamente','reopened':'Reaberto'})[last.action]||last.action):'Sem movimentações'}
              {last?.happened_at&&' · '+new Date(last.happened_at).toLocaleString('pt-BR')}
-             {last?.actor_id&&' · Responsável: '+(fuelingDriverOptions.find(x=>x.id===last.actor_id)?.full_name||'Usuário do sistema')}</small>
+             {last?.actor_id&&' · Responsável: '+(alertActorNames[last.actor_id]||'Usuário do sistema')}</small>
+           {correction&&<small>Correção registrada por {alertActorNames[correction.actor_id]||'Usuário do sistema'} · Campos alterados: {changedFields.join(', ')||'dados de auditoria'}</small>}
          </article>;
        })}
        {!persistentAlerts.some(c=>(alertHistoryFilter==='todos'||(alertHistoryFilter==='resolvidos'?c.status==='resolved':c.status!=='resolved'))&&(alertVehicleFilter==='Todos'||c.vehicle_id===alertVehicleFilter))&&<p className="muted">Nenhum registro para os filtros selecionados.</p>}
