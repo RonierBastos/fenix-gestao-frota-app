@@ -1,5 +1,5 @@
-import React,{useEffect,useMemo,useState} from 'react';
-import {Plus,Check,RefreshCw} from 'lucide-react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {Plus,Check,RefreshCw,Paperclip} from 'lucide-react';
 import './driver-maintenance.css';
 import DriverPhotoPicker from './DriverPhotoPicker.jsx';
 import {queueJob,storeDraft,loadDraft,clearDraft} from './driver-offline.js';
@@ -23,6 +23,7 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
  const [items,setItems]=useState([]),[rules,setRules]=useState([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [form,setForm]=useState(fresh),[files,setFiles]=useState([]),[draftReady,setDraftReady]=useState(false);
+ const documentsRef=useRef(null);
  useEffect(()=>{
   if(!userId)return;
   let active=true;setDraftReady(false);
@@ -150,10 +151,14 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
    <label>Mão de obra (R$)<input type="number" min="0" step="0.01" value={form.labor_cost} onChange={e=>changeMain('labor_cost',e.target.value)}/></label>
    <label>Observações gerais<textarea rows="2" value={form.notes} onChange={e=>changeMain('notes',e.target.value)}/></label>
    <div className="driver-maint-total">Total: <strong>{money(form.items.reduce((sum,i)=>sum+Number(i.cost||0),0)+Number(form.labor_cost||0))}</strong></div>
-   <DriverPhotoPicker title="Foto da manutenção" value={null} cameraOnly
-    onSelect={selected=>setFiles(old=>[...old,selected])}/>
-   <label>Adicionar arquivos da galeria ou documentos<input type="file" multiple accept="image/*,.pdf,video/*,audio/*"
-    onChange={e=>{setFiles(old=>[...old,...Array.from(e.target.files||[])]);e.target.value=''}}/></label>
+   <DriverPhotoPicker title="Fotos da manutenção" value={null} multiple accept="image/*"
+    onSelect={selected=>setFiles(old=>[...old,...selected])} disabled={busy}/>
+   <div className="driver-maint-document-picker">
+    <span>Documentos, vídeos ou áudios (opcional)</span>
+    <button type="button" disabled={busy} onClick={()=>documentsRef.current?.click()}><Paperclip size={17}/> Adicionar documentos</button>
+    <input ref={documentsRef} type="file" multiple accept=".pdf,application/pdf,video/*,audio/*" aria-label="Adicionar documentos, vídeos ou áudios"
+     onChange={e=>{setFiles(old=>[...old,...Array.from(e.target.files||[])]);e.target.value=''}}/>
+   </div>
    {files.length>0&&<div className="driver-maint-files"><small>{files.length} arquivo(s) armazenado(s) ao registrar</small>
      {files.map((file,index)=><div className="driver-maint-selected-file" key={index}><span>{file.name}</span><button type="button" onClick={()=>setFiles(old=>old.filter((_,i)=>i!==index))}>Remover</button></div>)}
     </div>}
