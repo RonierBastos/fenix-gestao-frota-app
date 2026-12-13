@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {Fuel,Plus,History,BarChart3,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets,Moon,Sun} from 'lucide-react';
+import {Fuel,Plus,History,BarChart3,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets,Moon,Sun,Bell,ShieldAlert} from 'lucide-react';
 import './driver.css';
 
 const fuelOptions=['Diesel S10','Diesel S500','Arla-32','Gasolina','Etanol','GNV'];
@@ -12,28 +12,30 @@ const brazilMonthKey=(value)=>{const parts=new Intl.DateTimeFormat('en-US',{time
 const brazilMonthLabel=(value)=>{const label=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}).format(new Date(value));return label.charAt(0).toLocaleUpperCase('pt-BR')+label.slice(1)};
 const fuelUnit=t=>t==='GNV'?'m³':'L';
 function useRecords(client,user){
- const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[allowedVehicleIds,setAllowedVehicleIds]=useState([]),[metrics,setMetrics]=useState({per_record:[],monthly:[],arla:[],annual:[]}),[loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[allowedVehicleIds,setAllowedVehicleIds]=useState([]),[metrics,setMetrics]=useState({per_record:[],monthly:[],arla:[],annual:[]}),[thresholds,setThresholds]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const reload=async()=>{
   if(!client||!user)return;
-  const [v,f,access,metricResult]=await Promise.all([
+  const [v,f,access,metricResult,thresholdResult]=await Promise.all([
     client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),
     client.from('fuelings').select('*,vehicles(plate,model)').eq('driver_id',user.id).is('deleted_at',null).order('fueling_at',{ascending:false}),
     client.from('fenix_driver_vehicles').select('vehicle_id').eq('driver_id',user.id),
-    client.rpc('fenix_driver_consumption_metrics')
+    client.rpc('fenix_driver_consumption_metrics'),
+    client.rpc('fenix_driver_alert_thresholds')
   ]);
-  if(v.error||f.error||access.error||metricResult.error){
-    setError(v.error?.message||f.error?.message||access.error?.message||metricResult.error?.message||'Não foi possível atualizar os dados.');
+  if(v.error||f.error||access.error||metricResult.error||thresholdResult.error){
+    setError(v.error?.message||f.error?.message||access.error?.message||metricResult.error?.message||thresholdResult.error?.message||'Não foi possível atualizar os dados.');
     setAllowedVehicleIds([]);
   }else{
     setError('');setVehicles(v.data||[]);
     setFuelings((f.data||[]).sort((a,b)=>new Date(recordTime(b))-new Date(recordTime(a))));
     setAllowedVehicleIds((access.data||[]).map(x=>x.vehicle_id));
     setMetrics(metricResult.data||{per_record:[],monthly:[],arla:[],annual:[]});
+    setThresholds(thresholdResult.data||[]);
   }
   setLoading(false);
  };
  useEffect(()=>{reload()},[user?.id]);
- return {vehicles,fuelings,allowedVehicleIds,metrics,loading,error,reload};
+ return {vehicles,fuelings,allowedVehicleIds,metrics,thresholds,loading,error,reload};
 }
 // Limites equivalentes ao painel administrativo Fênix (km/L).
 const fuelLimits={
@@ -54,12 +56,15 @@ const editWithinFiveDays=record=>{
  return Number.isFinite(created)&&created<=Date.now()&&Date.now()-created<5*24*60*60*1000;
 };
 export default function DriverWorkspace({client,session,profile,onLogout,theme,onToggleTheme}){
- const {vehicles,fuelings,allowedVehicleIds,metrics,loading,error,reload}=useRecords(client,session?.user);
+ const {vehicles,fuelings,allowedVehicleIds,metrics,thresholds,loading,error,reload}=useRecords(client,session?.user);
  const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[chartVehicleId,setChartVehicleId]=useState(''),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
  const [profilePhotoPath,setProfilePhotoPath]=useState(profile?.avatar_path||null),[profilePhotoUrl,setProfilePhotoUrl]=useState('');
  const [uploadingAvatar,setUploadingAvatar]=useState(false),[accountNotice,setAccountNotice]=useState('');
  const [newPassword,setNewPassword]=useState(''),[repeatPassword,setRepeatPassword]=useState(''),[changingPassword,setChangingPassword]=useState(false);
+ const [readAlerts,setReadAlerts]=useState(new Set()),[alertsLoaded,setAlertsLoaded]=useState(false),[alertsSaving,setAlertsSaving]=useState(false),[alertError,setAlertError]=useState('');
+ const [whatsappOptIn,setWhatsappOptIn]=useState(false),[whatsappSaving,setWhatsappSaving]=useState(false),[whatsappError,setWhatsappError]=useState('');
+ const alertsEnabled=profile?.permissions?.receive_fuel_alerts===true;
  const canEditOnce=profile?.permissions?.edit_fueling_once===true;
  useEffect(()=>{setProfilePhotoPath(profile?.avatar_path||null)},[profile?.avatar_path]);
  useEffect(()=>{
@@ -161,6 +166,74 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    const liters=entries.reduce((n,m)=>n+Number(m.liters||0),0);
    return liters>0?km/liters:null;
  },[metrics,currentMonth,chartVehicleId]);
+
+ const driverAlerts=useMemo(()=>{
+   if(!alertsEnabled)return [];
+   const now=Date.now(),cutoff=now-45*24*60*60*1000;
+   const byVehicle=new Map(thresholds.map(x=>[x.vehicle_id,x]));
+   const byId=new Map(fuelings.map(x=>[String(x.id),x]));
+   const result=[];
+   for(const metric of metrics.per_record||[]){
+     const rec=byId.get(String(metric.id));
+     if(!rec||!['Diesel S500','Diesel S10','Gasolina','Etanol'].includes(rec.fuel_type))continue;
+     const date=Date.parse(recordTime(rec));
+     if(!Number.isFinite(date)||date<cutoff||date>now+86400000)continue;
+     const setting=byVehicle.get(rec.vehicle_id);
+     const vehicle=vehicles.find(v=>v.id===rec.vehicle_id);
+     const defaults=fuelLimits[String(vehicle?.plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'')]||[4,15];
+     const min=Number(setting?.min_km_l??defaults[0]),max=Number(setting?.max_km_l??defaults[1]);
+     const avg=Number(metric.average);
+     if(!Number.isFinite(avg)||avg<=0||!Number.isFinite(min)||!Number.isFinite(max))continue;
+     const critical=avg<min||avg>max;
+     const nearBand=Math.min(min*.15,(max-min)/4);
+     const caution=!critical&&(avg<=min+nearBand||avg>=max-nearBand);
+     if(!critical&&!caution)continue;
+     result.push({
+       key:'consumption:'+rec.id+':'+(critical?'critical':'warning'),
+       severity:critical?'critical':'warning',date,plate:vehicle?.plate||rec.vehicles?.plate||'Veículo',
+       title:critical?'Consumo fora do limite':'Consumo próximo do limite',
+       detail:fmt(avg)+' km/L · faixa esperada '+fmt(min)+'–'+fmt(max)+' km/L',
+       description:'Confira os dados do abastecimento e o hodômetro. Consumo aparente não comprova erro ou falha mecânica.'
+     });
+   }
+   return result.sort((a,b)=>b.date-a.date).slice(0,40);
+ },[alertsEnabled,metrics,thresholds,vehicles,fuelings]);
+ const unreadAlerts=alertsLoaded?driverAlerts.filter(a=>!readAlerts.has(a.key)).length:0;
+ useEffect(()=>{
+   if(!client||!session?.user?.id)return;
+   let cancelled=false;setAlertsLoaded(false);setAlertError('');
+   Promise.all([
+     client.from('fenix_driver_alert_reads').select('alert_key').eq('user_id',session.user.id),
+     client.from('fenix_notification_preferences').select('whatsapp_opt_in').eq('user_id',session.user.id).maybeSingle()
+   ]).then(([reads,prefs])=>{
+     if(cancelled)return;
+     if(reads.error)setAlertError('Falha ao consultar alertas: '+reads.error.message);
+     else{setReadAlerts(new Set((reads.data||[]).map(x=>x.alert_key)));setAlertsLoaded(true)}
+     if(prefs.error)setWhatsappError(prefs.error.message);
+     else setWhatsappOptIn(prefs.data?.whatsapp_opt_in===true);
+   });
+   return()=>{cancelled=true};
+ },[client,session?.user?.id]);
+ async function setAlertRead(key,shouldRead){
+   if(alertsSaving)return;
+   setAlertsSaving(true);setAlertError('');
+   const query=shouldRead
+     ?client.from('fenix_driver_alert_reads').upsert({user_id:session.user.id,alert_key:key},{onConflict:'user_id,alert_key'})
+     :client.from('fenix_driver_alert_reads').delete().eq('user_id',session.user.id).eq('alert_key',key);
+   const {error:err}=await query;
+   if(err)setAlertError('Não foi possível atualizar a leitura: '+err.message);
+   else setReadAlerts(prev=>{const next=new Set(prev);shouldRead?next.add(key):next.delete(key);return next});
+   setAlertsSaving(false);
+ }
+ async function saveWhatsappOptIn(value){
+   if(whatsappSaving)return;
+   setWhatsappSaving(true);setWhatsappError('');
+   const {error:err}=await client.from('fenix_notification_preferences')
+     .upsert({user_id:session.user.id,whatsapp_opt_in:value,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+   if(err)setWhatsappError('Não foi possível salvar a preferência: '+err.message);
+   else setWhatsappOptIn(value);
+   setWhatsappSaving(false);
+ }
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
  const startNew=()=>{
   if(!allowedVehicles.length){setMessage('Nenhum caminhão autorizado para novos abastecimentos. Solicite a vinculação ao administrador.');setTab('history');return;}
@@ -227,12 +300,13 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     <div className="driver-header-user"><span>Olá, {name} 👋</span><strong>Fênix Auto Socorro</strong></div>
     <button className="driver-header-theme" type="button" onClick={onToggleTheme} title={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}
       aria-label={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}>{theme==='dark'?<Sun size={20}/>:<Moon size={20}/>}</button>
+    {alertsEnabled&&<button type="button" className="driver-header-alert" onClick={()=>{setTab('alerts');setFormOpen(false)}} aria-label={'Meus alertas'+(unreadAlerts?' ('+unreadAlerts+' novos)':'')} title="Meus alertas"><Bell size={20}/>{unreadAlerts>0&&<em>{unreadAlerts>9?'9+':unreadAlerts}</em>}</button>}
     <button className="driver-header-logout" onClick={onLogout} title="Sair"><LogOut size={20}/></button>
    </header>
    {!formOpen?<main className="driver-body">
     <div className="driver-welcome">
      <div className="driver-title-overline">MINHA OPERAÇÃO</div>
-     <h1>{tab==='history'?'Abastecimentos':tab==='averages'?'Médias de consumo':'Minha conta'}</h1>
+     <h1>{tab==='history'?'Abastecimentos':tab==='averages'?'Médias de consumo':tab==='alerts'?'Meus alertas':'Minha conta'}</h1>
      {tab!=='account'&&<p>Registre e consulte os abastecimentos com facilidade.</p>}
     </div>
     {(tab==='history'||tab==='averages')&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
@@ -319,6 +393,22 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
         {currentFuelMetrics==null&&<p className="driver-monthly-empty">Ainda não há intervalos de consumo suficientes para este caminhão neste mês.</p>}
        </div>}
     </section>}
+    {tab==='alerts'&&<section className="driver-alert-page">
+       <div className="driver-alert-heading"><div><h2>Alertas de abastecimento</h2><p>Ocorrências recentes dos seus próprios registros.</p></div>
+         <button type="button" onClick={reload} aria-label="Atualizar alertas" className="driver-alert-refresh"><RefreshCw size={18}/></button>
+       </div>
+       {!alertsEnabled?<p>Os alertas estão desativados para sua conta.</p>:
+       !alertsLoaded?<p>Carregando alertas…</p>:
+       driverAlerts.length===0?<div className="driver-empty"><Bell size={27}/><strong>Nenhum alerta recente</strong><p>Novos alertas aparecerão aqui quando houver consumo fora dos limites.</p></div>:
+       <div className="driver-alert-list">{driverAlerts.map(a=><article key={a.key} className={'driver-alert-item '+a.severity+(readAlerts.has(a.key)?' is-read':'')}>
+         <div className="driver-alert-item-top"><ShieldAlert size={19}/><strong>{a.title}</strong>{!readAlerts.has(a.key)&&<em>Novo</em>}</div>
+         <small>{a.plate} · {new Date(a.date).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'})}</small>
+         <b>{a.detail}</b><p>{a.description}</p>
+         <button type="button" disabled={alertsSaving} onClick={()=>setAlertRead(a.key,!readAlerts.has(a.key))}>{readAlerts.has(a.key)?'Marcar como não lido':'Marcar como lido'}</button>
+       </article>)}</div>}
+       {alertError&&<div role="alert" className="driver-flash is-error">{alertError}</div>}
+       <p className="driver-alert-note">Somente registros dos últimos 45 dias. A leitura é individual e não altera os abastecimentos.</p>
+     </section>}
     {tab==='account'&&<section className="driver-account">
       <div className="driver-account-avatar">{profilePhotoUrl?<img src={profilePhotoUrl} alt="Minha foto de perfil"/>:<UserRound size={30}/>}</div>
       <h2>{profile?.full_name||'Motorista'}</h2><p>Motorista · Fênix Auto Socorro</p>
@@ -328,6 +418,11 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
       {accountNotice&&<div className="driver-flash" role="status">{accountNotice}</div>}
       <div className="driver-account-field">E-mail<strong>{session?.user?.email||'—'}</strong></div>
       <div className="driver-account-field">Telefone<strong>{profile?.phone||'Não informado'}</strong></div>
+      <div className="driver-whatsapp-setting">
+        <div><strong>WhatsApp para alertas (futura integração)</strong><p>Autorize o uso do telefone cadastrado para avisos de consumo. A entrega automática pelo WhatsApp ainda não está ativa e dependerá de integração oficial.</p></div>
+        <label><input type="checkbox" role="switch" checked={whatsappOptIn} disabled={whatsappSaving} onChange={e=>saveWhatsappOptIn(e.target.checked)}/> Desejo receber quando disponível</label>
+        {whatsappError&&<small role="alert">{whatsappError}</small>}
+      </div>
       <form className="driver-password-form" onSubmit={changePassword}>
        <h3>Alterar minha senha</h3><p>Escolha sua própria senha. Mínimo de 6 caracteres.</p>
        <label>Nova senha<input type="password" autoComplete="new-password" minLength={6} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
@@ -371,6 +466,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    {!formOpen&&<><nav className="driver-bottom" aria-label="Menu do motorista">
      <button className={tab==='history'?'selected':''} onClick={()=>setTab('history')}><History size={21}/><span>Histórico</span></button>
      <button className={tab==='averages'?'selected':''} onClick={()=>setTab('averages')}><BarChart3 size={21}/><span>Médias</span></button>
+     {alertsEnabled&&<button className={tab==='alerts'?'selected':''} onClick={()=>setTab('alerts')}><Bell size={21}/><span>Alertas{unreadAlerts?' ('+unreadAlerts+')':''}</span></button>}
      <button className={tab==='account'?'selected':''} onClick={()=>setTab('account')}><UserRound size={21}/><span>Perfil</span></button>
     </nav><button className="driver-fab" onClick={startNew} aria-label="Novo abastecimento"><Plus size={28}/></button></>}
   </div>
