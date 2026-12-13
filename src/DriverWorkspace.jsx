@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {Fuel,Plus,History,BarChart3,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets,Moon,Sun,Bell,ShieldAlert} from 'lucide-react';
+import {Fuel,Plus,History,BarChart3,Wrench,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets,Moon,Sun,Bell,ShieldAlert} from 'lucide-react';
 import './driver.css';
+import DriverMaintenance from './DriverMaintenance.jsx';
 
 const fuelOptions=['Diesel S10','Diesel S500','Arla-32','Gasolina','Etanol','GNV'];
 const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'partial',notes:'',correction_reason:''});
@@ -67,6 +68,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const [whatsappOptIn,setWhatsappOptIn]=useState(false),[whatsappSaving,setWhatsappSaving]=useState(false),[whatsappError,setWhatsappError]=useState('');
  const alertsEnabled=profile?.permissions?.receive_fuel_alerts===true;
  const canEditOnce=profile?.permissions?.edit_fueling_once===true;
+ const canMaintain=profile?.active===true&&profile?.permissions?.view_maintenance===true;
  useEffect(()=>{setProfilePhotoPath(profile?.avatar_path||null)},[profile?.avatar_path]);
  useEffect(()=>{
    let cancelled=false;
@@ -312,14 +314,15 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    {!formOpen?<main className="driver-body">
     <div className="driver-welcome">
      <div className="driver-title-overline">MINHA OPERAÇÃO</div>
-     <h1>{tab==='history'?'Abastecimentos':tab==='averages'?'Médias de consumo':tab==='alerts'?'Meus alertas':'Minha conta'}</h1>
-     {tab!=='account'&&<p>Registre e consulte os abastecimentos com facilidade.</p>}
+     <h1>{tab==='history'?'Abastecimentos':tab==='averages'?'Médias de consumo':tab==='alerts'?'Meus alertas':tab==='maintenance'?'Manutenções':'Minha conta'}</h1>
+     {tab!=='account'&&<p>{tab==='maintenance'?'Registre e edite as manutenções dos caminhões autorizados.':'Registre e consulte os abastecimentos com facilidade.'}</p>}
     </div>
     {(tab==='history'||tab==='averages')&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
       <option value="all">Todos os meus veículos</option>{historyVehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
      </select><ChevronRight size={18}/></label>}
     {message&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
     {error&&<div className="driver-flash is-error">{error}</div>}
+    {tab==='maintenance'&&canMaintain&&<DriverMaintenance client={client} vehicles={vehicles} allowedVehicleIds={allowedVehicleIds}/>}
     {tab==='history'&&<>
      <div className="driver-section-title"><div><strong>Meus abastecimentos</strong><small className="driver-month-caption">{brazilMonthLabel(today)}</small></div><span>{shown.length} registros</span><button onClick={reload} title="Atualizar"><RefreshCw size={17}/></button></div>
      {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Você não possui abastecimentos registrados neste mês. Toque em + para adicionar.</p></div>:
@@ -479,8 +482,9 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    {!formOpen&&<><nav className="driver-bottom" aria-label="Menu do motorista">
      <button className={tab==='history'?'selected':''} onClick={()=>setTab('history')}><History size={21}/><span>Histórico</span></button>
      <button className={tab==='averages'?'selected':''} onClick={()=>setTab('averages')}><BarChart3 size={21}/><span>Médias</span></button>
+     {canMaintain&&<button className={tab==='maintenance'?'selected':''} onClick={()=>setTab('maintenance')}><Wrench size={21}/><span>Manutenção</span></button>}
      <button className={tab==='account'?'selected':''} onClick={()=>setTab('account')}><UserRound size={21}/><span>Perfil</span></button>
-    </nav><button className="driver-fab" onClick={startNew} aria-label="Novo abastecimento"><Plus size={28}/></button></>}
+    </nav>{tab==='history'&&<button className="driver-fab" onClick={startNew} aria-label="Novo abastecimento"><Plus size={28}/></button>}</>}
   </div>
  </div>;
 }
