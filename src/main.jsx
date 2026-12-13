@@ -742,7 +742,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
       </button>
      </div>
     </div>
-    <div id="fenix-maint-due-content" hidden={!dueExpanded}>
+    {dueExpanded&&<div id="fenix-maint-due-content">
     {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
     <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM DA MANUTENÇÃO</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{duePageRows.map(x=><tr key={x.record_id+'-'+x.item_id+'-'+x.side}>
       <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}{x.side!=='none'&&<small>Lado {sideLabel[x.side]||x.side}</small>}</td><td>{Number(x.service_km).toLocaleString('pt-BR')}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
@@ -760,7 +760,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
         onClick={()=>setDuePage(p=>Math.min(duePageCount,p+1))}>Próxima</button>
       </div>
     </div>}
-    </div>
+    </div>}
    </div>
    <div className="panel">
     <h2>Histórico de serviços e comprovantes</h2><p className="muted">Registros anteriores permanecem preservados. Anexe notas fiscais, fotos, PDFs, vídeos ou áudios a qualquer manutenção.</p>
