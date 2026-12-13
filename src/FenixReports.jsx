@@ -43,26 +43,27 @@ function safeFuelAverage(fuels,plate){
  // Média somente nos intervalos entre abastecimentos com tanque cheio CONFIRMADO.
  // Somar litros dos abastecimentos intermediários; ARLA não participa.
  const entries=fuels.filter(f=>!arla(f.fuel_type)).slice().sort(sortByDate);
- let previous=null,liters=0,km=0,intervals=0,excluded=0;
+ let previous=null,intermediateLiters=0,validLiters=0,km=0,intervals=0,excluded=0;
  const normalized=String(plate||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
  for(const f of entries){
   if(confirmed(f)){
    if(previous){
     const distance=numeric(f.odometer)-numeric(previous.odometer);
-    const qty=liters+numeric(f.liters);
+    const qty=intermediateLiters+numeric(f.liters);
     if(distance>0&&qty>0){
      const average=distance/qty;
-     const disallowed=Boolean(f.exclude_from_adjusted_average)|| (normalized==='SQZ0G45'&&average>15);
+     const disallowed=Boolean(f.exclude_from_adjusted_average)||
+      (normalized==='SQZ0G45'&&average>15);
      if(disallowed)excluded++;
-     else{km+=distance;liters=qty;intervals++;previous=f;liters=0;continue}
+     else{km+=distance;validLiters+=qty;intervals++}
     }
    }
-   previous=f;liters=0;
+   previous=f;intermediateLiters=0;
   }else if(previous){
-   liters+=numeric(f.liters);
+   intermediateLiters+=numeric(f.liters);
   }
  }
- return {average:intervals&&liters>0?km/liters:null,km,liters,intervals,excluded};
+ return {average:intervals&&validLiters>0?km/validLiters:null,km,liters:validLiters,intervals,excluded};
 }
 function makeReport(fuelings,maintenance,vehicles){
  const byVehicle=vehicles.map(vehicle=>{
