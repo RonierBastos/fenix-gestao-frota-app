@@ -1716,3 +1716,15 @@ html[data-fenix-theme='dark'] .fenix-fuelings-avg-badge.is-critical{
 .fenix-case-history-item b{font-size:13px;color:var(--fx-ink)}
 .fenix-case-history-item small{display:block;font-size:11px;color:var(--fx-muted);margin-top:7px;line-height:1.5}
 .fenix-case-history-item p{font-size:12px;margin:9px 0 0;line-height:1.5;color:var(--fx-ink)}
+
+
+/* Alertas: seções recolhíveis e dez ocorrências por página */
+.fenix-alert-collapsible-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.fenix-alert-collapsible-heading>div{flex:1 1 290px}
+.fenix-alert-collapsible-heading>button{white-space:nowrap}
+.fenix-alert-pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:16px 2px;color:var(--fx-muted)}
+.fenix-alert-pagination>div{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.fenix-alert-pagination small,.fenix-alert-pagination span{font-size:12px}
+.fenix-alert-pagination>div span{color:var(--fx-ink)}
+.fenix-alert-pagination button:disabled{opacity:.42;cursor:not-allowed}
+@media(max-width:550px){.fenix-alert-collapsible-heading>button{width:100%}.fenix-alert-pagination{justify-content:center;text-align:center}}
