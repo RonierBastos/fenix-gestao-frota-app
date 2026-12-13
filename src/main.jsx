@@ -208,7 +208,10 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const vehicleNamed=id=>vehicles.find(x=>x.id===id)?.plate||'Caminhão';
  const shown=due.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
  const showRecords=records.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
- const counts={overdue:shown.filter(x=>x.status==='overdue').length,upcoming:shown.filter(x=>x.status==='upcoming').length,ok:shown.filter(x=>x.status==='ok').length};
+ const counts={overdue:shown.filter(x=>x.status==='overdue').length,
+  at1000:shown.filter(x=>x.status==='upcoming_1000').length,
+  at2000:shown.filter(x=>x.status==='upcoming_2000').length,
+  ok:shown.filter(x=>x.status==='ok').length};
  function updateLine(key,field,value){setForm(f=>({...f,items:f.items.map(x=>x.key===key?{...x,[field]:value}:x)}))}
  async function saveCatalog(e){
   e.preventDefault();if(!admin||saving)return;
@@ -242,11 +245,11 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   setForm({vehicle_id:vehicle,performed_on:localToday(),odometer:String(vehicles.find(x=>x.id===vehicle)?.odometer||''),
    workshop:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
  }
- const statusLabel={overdue:'Vencida',upcoming:'Próxima',ok:'Em dia'};
+ const statusLabel={overdue:'Vencida',upcoming_1000:'Até 1.000 km',upcoming_2000:'Até 2.000 km / prazo próximo',ok:'Em dia'};
  return <section className="content fenix-maintenance-page">
    <div className="page-heading">
     <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Manutenções</h1>
-     <p className="muted">Uma manutenção por serviço, vários itens e prazos independentes por km ou data.</p></div>
+     <p className="muted">Vários itens por manutenção; alertas a 2.000 km, 1.000 km e no vencimento, respeitando também o prazo por data.</p></div>
     <div className="fenix-maint-actions">
       {admin&&<button type="button" className="secondary" onClick={()=>{setCatalogOpen(v=>!v);setFormOpen(false)}}>{catalogOpen?'Fechar itens':'Cadastrar item'}</button>}
       {(admin||manager)&&<button type="button" className="primary" onClick={openRecord}><Plus size={16}/> Nova manutenção</button>}
@@ -269,7 +272,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
        <label>Oficina / responsável<input value={form.workshop} maxLength={150} onChange={e=>setForm(f=>({...f,workshop:e.target.value}))}/></label>
       </div>
       <h3>Itens realizados</h3>
-      <p className="muted">Cada item tem seu próprio km da próxima troca. A data é opcional; o primeiro limite atingido gera o aviso.</p>
+      <p className="muted">Cada item tem seu próximo km. A data é opcional: se não informar uma nova, o prazo por data da última programação permanece ativo. O primeiro limite atingido gera o aviso.</p>
       {form.items.map((line,index)=><div className="fenix-maint-line" key={line.key}>
        <label>Item {index+1} *<select required value={line.item_id} onChange={e=>updateLine(line.key,'item_id',e.target.value)}><option value="">Selecione</option>{catalog.filter(c=>c.active).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
        <label>Próxima troca (km) *<input type="number" step="1" min="1" required value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/></label>
@@ -285,11 +288,12 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    </div>}
    <div className="fenix-maint-stats">
     <article className="panel"><small>Vencidas</small><strong className="is-overdue">{counts.overdue}</strong></article>
-    <article className="panel"><small>Próximas</small><strong className="is-upcoming">{counts.upcoming}</strong></article>
+    <article className="panel"><small>Até 2.000 km / prazo</small><strong className="is-upcoming">{counts.at2000}</strong></article>
+    <article className="panel"><small>Até 1.000 km</small><strong className="is-upcoming">{counts.at1000}</strong></article>
     <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
    </div>
    <div className="panel">
-    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">Apenas a manutenção mais recente de cada item em cada caminhão determina o próximo alerta.</p></div>
+    <div className="fenix-maint-head"><div><h2>Próximas trocas por item</h2><p className="muted">A última troca atualiza o próximo km; se não houver nova data, o prazo anterior permanece válido. Alertas aos 2.000 km, 1.000 km e vencimento.</p></div>
      <select aria-label="Filtrar caminhão" value={selectedVehicle} onChange={e=>setSelectedVehicle(e.target.value)}><option value="all">Todos os caminhões</option>{vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select>
     </div>
     {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
@@ -801,14 +805,14 @@ function App(){
   const maintenanceAttention=useMemo(()=>{
     const automatic=(maintenanceDueAlerts||[]).filter(d=>d.status!=='ok').map(d=>({
       id:d.vehicle_id,plate:d.plate,model:d.model,
-      status:d.status==='overdue'?'Vencida':'Manutenção próxima',
+      status:d.status==='overdue'?'Vencida':d.status==='upcoming_1000'?'Até 1.000 km':'Até 2.000 km / prazo próximo',
       notes:'',kind:'schedule',maintenanceItemId:d.item_id,recordId:d.record_id,
       itemName:d.item_name,nextDueKm:d.next_due_km,nextDueDate:d.next_due_date,
       currentKm:d.current_km,remainingKm:d.remaining_km,remainingDays:d.remaining_days
     }));
     const manual=vehicles.filter(v=>v.status==='Manutenção próxima'||v.status==='Em manutenção');
     return [...automatic,...manual].sort((a,b)=>{
-      const score=x=>x.status==='Vencida'?0:x.status==='Manutenção próxima'?1:2;
+      const score=x=>x.status==='Vencida'?0:x.status==='Até 1.000 km'?1:x.status==='Até 2.000 km / prazo próximo'?2:x.status==='Manutenção próxima'?3:4;
       return score(a)-score(b)||String(a.plate).localeCompare(String(b.plate));
     });
   },[vehicles,maintenanceDueAlerts]);
