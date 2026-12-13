@@ -725,7 +725,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
    </div>
    <div className="panel">
-    <div className="fenix-maint-head fenix-maint-due-head">
+    <div className="panel-heading fenix-alert-collapsible-heading fenix-maint-due-head">
      <div className="fenix-maint-due-title">
       <h2>Próximas trocas por item</h2>
       <p className="muted">Em ordem de urgência: vencidas primeiro, depois as mais próximas do limite por km ou data. Até 10 itens por página.</p>
@@ -735,10 +735,10 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
        <option value="all">Todos os caminhões</option>
        {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
       </select>
-      <button type="button" className="secondary fenix-maint-due-toggle"
+      <button type="button" className="secondary"
        aria-expanded={dueExpanded} aria-controls="fenix-maint-due-content"
        onClick={()=>setDueExpanded(value=>!value)}>
-       {dueExpanded?'Ocultar':'Mostrar'} <span aria-hidden="true">{dueExpanded?'▴':'▾'}</span>
+       {dueExpanded?'Ocultar próximas trocas':'Consultar próximas trocas'}
       </button>
      </div>
     </div>
