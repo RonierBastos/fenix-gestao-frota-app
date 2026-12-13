@@ -2,6 +2,9 @@ import React,{useEffect,useMemo,useState} from 'react';
 import {Fuel,Plus,History,BarChart3,Wrench,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets,Moon,Sun,Bell,ShieldAlert} from 'lucide-react';
 import './driver.css';
 import DriverMaintenance from './DriverMaintenance.jsx';
+import DriverPhotoPicker from './DriverPhotoPicker.jsx';
+import OfflineQueueStatus from './OfflineQueueStatus.jsx';
+import {queueJob} from './driver-offline.js';
 
 const fuelOptions=['Diesel S10','Diesel S500','Arla-32','Gasolina','Etanol','GNV'];
 const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'partial',notes:'',correction_reason:''});
@@ -269,6 +272,21 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   if(editRecord&&!editWithinFiveDays(editRecord)){setMessage('O prazo de 5 dias para corrigir este abastecimento terminou.');return}
   if(editRecord&&form.correction_reason.trim().length<5){setMessage('Informe o motivo da correção (mínimo 5 caracteres).');return}
   for(const file of [receipt,odometerPhoto])if(file&&(!file.type.startsWith('image/')||file.size>5*1024*1024)){setMessage('As fotos devem ser imagens de até 5 MB.');return}
+  if(!editRecord){
+   setBusy(true);
+   try{
+    const payload={vehicle_id:form.vehicle_id,odometer:Number(form.odometer),liters:count,unit_price:unit,total_amount:total,
+     fueling_at:new Date(form.fueling_at).toISOString(),fuel_type:form.fuel_type,station:form.station.trim(),
+     tank_fill_status:form.tank_fill_status,full_tank:form.tank_fill_status==='full',notes:form.notes.trim()};
+    await queueJob({userId:session.user.id,kind:'fuel',payload,files:[receipt,odometerPhoto]});
+    setFormOpen(false);setTab('history');setReceipt(null);setOdometerPhoto(null);
+    setMessage('Abastecimento e fotos guardados neste aparelho. Envio automático quando houver conexão. Verifique a fila pendente.');
+    window.dispatchEvent(new Event('fenix:offline-queue-updated'));
+   }catch(ex){setMessage('Não foi possível guardar o registro no aparelho: '+(ex?.message||'erro desconhecido')+'. Não feche o formulário.')}
+   finally{setBusy(false)}
+   return;
+  }
+  if(!navigator.onLine){setMessage('Sem conexão: mantenha esta correção aberta e tente enviar quando a rede voltar.');return}
   setBusy(true);let uploaded=[];
   try{
    const upload=async(file,label)=>{
@@ -303,6 +321,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const name=(profile?.full_name||'Motorista').trim().split(' ')[0];
  return <div className="driver-root">
   <div className="driver-app">
+   <OfflineQueueStatus client={client} userId={session?.user?.id} onSent={reload}/>
    <header className="driver-header">
     <div className="driver-header-mark"><Truck size={23}/></div>
     <div className="driver-header-user"><span>Olá, {name} 👋</span><strong>Fênix Auto Socorro</strong></div>
@@ -322,7 +341,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      </select><ChevronRight size={18}/></label>}
     {message&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
     {error&&<div className="driver-flash is-error">{error}</div>}
-    {tab==='maintenance'&&canMaintain&&<DriverMaintenance client={client} vehicles={vehicles} allowedVehicleIds={allowedVehicleIds}/>}
+    {tab==='maintenance'&&canMaintain&&<DriverMaintenance client={client} userId={session?.user?.id} vehicles={vehicles} allowedVehicleIds={allowedVehicleIds}/>}
     {tab==='history'&&<>
      <div className="driver-section-title"><div><strong>Meus abastecimentos</strong><small className="driver-month-caption">{brazilMonthLabel(today)}</small></div><span>{shown.length} registros</span><button onClick={reload} title="Atualizar"><RefreshCw size={17}/></button></div>
      {loading?<div className="driver-empty">Carregando abastecimentos…</div>:shown.length===0?<div className="driver-empty"><Fuel size={30}/><strong>Nenhum abastecimento</strong><p>Você não possui abastecimentos registrados neste mês. Toque em + para adicionar.</p></div>:
@@ -428,9 +447,8 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     {tab==='account'&&<section className="driver-account">
       <div className="driver-account-avatar">{profilePhotoUrl?<img src={profilePhotoUrl} alt="Minha foto de perfil"/>:<UserRound size={30}/>}</div>
       <h2>{profile?.full_name||'Motorista'}</h2><p>Motorista · Fênix Auto Socorro</p>
-      <label className="driver-avatar-button"><Camera size={17}/>{uploadingAvatar?'Enviando foto…':'Adicionar ou trocar foto'}
-        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingAvatar} onChange={uploadAvatar}/>
-      </label>
+      <DriverPhotoPicker title={uploadingAvatar?'Enviando foto de perfil…':'Adicionar ou trocar foto'} disabled={uploadingAvatar}
+       accept="image/jpeg,image/png,image/webp" onSelect={file=>uploadAvatar({target:{files:[file],value:''}})}/>
       {accountNotice&&<div className="driver-flash" role="status">{accountNotice}</div>}
       <div className="driver-account-field">E-mail<strong>{session?.user?.email||'—'}</strong></div>
       <div className="driver-account-field">Telefone<strong>{profile?.phone||'Não informado'}</strong></div>
@@ -472,8 +490,8 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      <label>Observações<textarea rows="2" placeholder="Opcional" value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
      {editRecord&&<label>Motivo da correção *<textarea rows="2" minLength={5} required value={form.correction_reason} onChange={e=>change('correction_reason',e.target.value)} placeholder="Explique o que foi corrigido"/></label>}
      <div className="driver-photo-row">
-      <label className="driver-upload"><Camera size={23}/><strong>{receipt?'Comprovante anexado':'Foto do comprovante'+(editRecord?' (opcional)':' *')}</strong><small>{receipt?.name||'Toque para enviar'}</small><input type="file" accept="image/*" onChange={e=>setReceipt(e.target.files?.[0]||null)}/></label>
-      <label className="driver-upload"><Gauge size={23}/><strong>{odometerPhoto?'Hodômetro anexado':'Foto do hodômetro'+(editRecord?' (opcional)':' *')}</strong><small>{odometerPhoto?.name||'Toque para enviar'}</small><input type="file" accept="image/*" onChange={e=>setOdometerPhoto(e.target.files?.[0]||null)}/></label>
+      <DriverPhotoPicker title={'Comprovante'+(editRecord?' (opcional)':' *')} value={receipt} onSelect={setReceipt} disabled={busy}/>
+      <DriverPhotoPicker title={'Hodômetro'+(editRecord?' (opcional)':' *')} value={odometerPhoto} onSelect={setOdometerPhoto} disabled={busy}/>
      </div>
      {message&&<div className="driver-flash is-error" role="alert"><AlertCircle size={17}/>{message}</div>}
      <button className="driver-save" disabled={busy}><Check size={19}/>{busy?'Salvando…':editRecord?'Salvar correção':'Salvar abastecimento'}</button>
