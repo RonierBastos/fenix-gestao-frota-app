@@ -178,7 +178,7 @@ function playLiveFuelingSound(context){
 }
 function fuelingAlertKey(event){return 'fuel:'+String(event.id)+':'+String(event.kind);}
 function maintenanceAlertKey(vehicle){
- if(vehicle.maintenanceItemId)return 'maintenance:item:'+String(vehicle.id)+':'+vehicle.maintenanceItemId+':'+vehicle.recordId+':'+vehicle.status;
+ if(vehicle.maintenanceItemId)return 'maintenance:item:'+String(vehicle.id)+':'+vehicle.maintenanceItemId+':'+(vehicle.side||'none')+':'+vehicle.recordId+':'+vehicle.status;
  const phase=vehicle.status==='Manutenção próxima'?'upcoming':'in-progress';
  return 'maintenance:'+String(vehicle.id)+':'+phase;
 }
@@ -1028,7 +1028,7 @@ function App(){
       id:d.vehicle_id,plate:d.plate,model:d.model,
       status:d.status==='overdue'?'Vencida':d.status==='upcoming_1000'?'Até 1.000 km':'Até 2.000 km / prazo próximo',
       notes:'',kind:'schedule',maintenanceItemId:d.item_id,recordId:d.record_id,
-      itemName:d.item_name,nextDueKm:d.next_due_km,nextDueDate:d.next_due_date,
+      itemName:d.item_name,side:d.side,nextDueKm:d.next_due_km,nextDueDate:d.next_due_date,
       currentKm:d.current_km,remainingKm:d.remaining_km,remainingDays:d.remaining_days
     }));
     const manual=vehicles.filter(v=>v.status==='Manutenção próxima'||v.status==='Em manutenção');
@@ -2363,7 +2363,7 @@ function App(){
           className={'fenix-maintenance-alert-item '+(readAlertKeys.has(maintenanceAlertKey(item))?'fenix-alert-read':'fenix-alert-unread')}>
           <span className={'fenix-maintenance-alert-icon '+(item.status==='Vencida'?'active':'next')}><Wrench size={20}/></span>
           <div className="fenix-maintenance-alert-info">
-            <strong>{item.plate} · {item.kind==='schedule'?item.itemName:item.model}</strong>
+            <strong>{item.plate} · {item.kind==='schedule'?item.itemName+(item.side&&item.side!=='none'?' · '+(item.side==='left'?'Esquerdo':'Direito'):''):item.model}</strong>
             <span className="fenix-maintenance-alert-pill">{item.status}</span>
             <span className={'fenix-alert-read-pill '+(readAlertKeys.has(maintenanceAlertKey(item))?'is-read':'is-unread')}>
               {readAlertKeys.has(maintenanceAlertKey(item))?'Lido':'Não lido'}
