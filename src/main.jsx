@@ -230,13 +230,13 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   if(['vehicle_id','performed_on','odometer'].includes(field))next.items=f.items.map(line=>suggestLine(line,next));
   return next;
  });
- const [form,setForm]=useState({vehicle_id:'',performed_on:localToday(),odometer:'',workshop:'',notes:'',items:[blankLine()]});
+ const [form,setForm]=useState({vehicle_id:'',performed_on:localToday(),odometer:'',workshop:'',labor_cost:'',notes:'',items:[blankLine()]});
  async function refresh(){
   if(!client)return;
   setLoading(true);setError('');
   const [c,r,d,vr,att]=await Promise.all([
    client.from('fenix_maintenance_items').select('id,name,description,active,interval_km,interval_months,alert_first_km,alert_second_km,alert_days,requires_side').order('name'),
-   client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,notes,created_at,fenix_maintenance_record_items(id,item_id,side,next_due_km,next_due_date,cost,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
+   client.from('fenix_maintenance_records').select('id,vehicle_id,performed_on,odometer,workshop,labor_cost,notes,created_at,fenix_maintenance_record_items(id,item_id,side,next_due_km,next_due_date,cost,notes)').order('performed_on',{ascending:false}).order('created_at',{ascending:false}).limit(300),
    client.rpc('fenix_maintenance_due_summary'),
    client.from('fenix_maintenance_vehicle_rules').select('item_id,vehicle_id,interval_km,interval_months,alert_first_km,alert_second_km,alert_days'),
    client.from('fenix_maintenance_attachments').select('id,record_id,filename,mime_type,byte_size,storage_path,created_at').order('created_at',{ascending:false}).limit(1000)
@@ -250,6 +250,11 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  const vehicleNamed=id=>vehicles.find(x=>x.id===id)?.plate||'Caminhão';
  const shown=due.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
  const showRecords=records.filter(x=>selectedVehicle==='all'||x.vehicle_id===selectedVehicle);
+ const priceBRL=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ const newPartsTotal=form.items.reduce((total,line)=>total+(Number(line.cost)||0),0);
+ const newLabor=Number(form.labor_cost)||0;
+ const newTotal=newPartsTotal+newLabor;
+ const recordPartsTotal=rec=>(rec.fenix_maintenance_record_items||[]).reduce((sum,ri)=>sum+Number(ri.cost||0),0);
  const counts={overdue:shown.filter(x=>x.status==='overdue').length,
   at1000:shown.filter(x=>x.status==='upcoming_1000').length,
   at2000:shown.filter(x=>x.status==='upcoming_2000').length,
@@ -414,6 +419,12 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  async function saveRecord(e){
   e.preventDefault();if(saving||!form.vehicle_id)return;
   const odometer=Number(form.odometer);
+  if(form.labor_cost!==''&&(!Number.isFinite(Number(form.labor_cost))||Number(form.labor_cost)<0||Number(form.labor_cost)>9999999999.99)){
+   setError('Informe um valor válido para a mão de obra.');return;
+  }
+  if(form.items.some(line=>line.cost!==''&&(!Number.isFinite(Number(line.cost))||Number(line.cost)<0))){
+   setError('Informe valores válidos para as peças.');return;
+  }
   if(!Number.isSafeInteger(odometer)||odometer<0){setError('Informe quilometragem válida.');return}
   if(form.items.some(x=>!x.item_id||!Number.isSafeInteger(Number(x.next_due_km))||Number(x.next_due_km)<=odometer)){
    setError('Selecione cada item e indique sua próxima troca em km, maior que o km do serviço.');return;
@@ -433,7 +444,8 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    }
   }
   setSaving(true);setError('');
-  const {data:recordId,error:err}=await client.rpc('fenix_maintenance_save_record',{
+  const {data:recordId,error:err}=await client.rpc('fenix_maintenance_save_record_with_labor',{
+   p_labor_cost:form.labor_cost===''?0:Number(form.labor_cost),
    p_vehicle_id:form.vehicle_id,p_performed_on:form.performed_on,p_odometer:odometer,
    p_workshop:form.workshop||null,p_notes:form.notes||null,
    p_items:form.items.map(x=>({item_id:x.item_id,side:x.side,next_due_km:Number(x.next_due_km),
@@ -452,7 +464,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   setNewFiles([]);
   const vehicle=selectedVehicle==='all'?'':selectedVehicle;
   setForm({vehicle_id:vehicle,performed_on:localToday(),odometer:String(vehicles.find(x=>x.id===vehicle)?.odometer||''),
-   workshop:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
+   workshop:'',labor_cost:'',notes:'',items:[blankLine()]});setError('');setFormOpen(true)
  }
  const sideLabel={none:'',left:'Esquerdo',right:'Direito'};
  const statusLabel={overdue:'Vencida',upcoming_1000:'Segundo aviso',upcoming_2000:'Primeiro aviso',ok:'Em dia'};
@@ -580,11 +592,24 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
         onChange={e=>updateLine(line.key,'next_due_date',e.target.value)}/>
         <small>Regra de meses: sempre contada da data deste serviço. Apague para não programar por data.</small>
        </label>
-       <label>Custo (R$) · opcional<input type="number" min="0" step="0.01" value={line.cost} onChange={e=>updateLine(line.key,'cost',e.target.value)}/></label>
+       <label>Valor da peça (R$) · opcional<input type="number" min="0" step="0.01" value={line.cost} onChange={e=>updateLine(line.key,'cost',e.target.value)}/></label>
        <label className="fenix-maint-line-note">Observação do item<input value={line.notes} onChange={e=>updateLine(line.key,'notes',e.target.value)}/></label>
        {form.items.length>1&&<button type="button" className="secondary" onClick={()=>setForm(f=>({...f,items:f.items.filter(x=>x.key!==line.key)}))}>Remover</button>}
       </div>)}
       <button type="button" className="secondary" onClick={()=>setForm(f=>({...f,items:[...f.items,blankLine()]}))}><Plus size={15}/> Adicionar outro item</button>
+      <div className="fenix-maint-financial">
+       <h3>Custos desta manutenção</h3>
+       <p className="muted">Informe o preço de cada peça acima e, abaixo, um único valor de mão de obra para todos os itens deste serviço.</p>
+       <label>Mão de obra total (R$) · opcional
+        <input type="number" min="0" max="9999999999.99" step="0.01" value={form.labor_cost}
+         onChange={e=>setForm(f=>({...f,labor_cost:e.target.value}))} placeholder="Ex.: 350,00"/>
+       </label>
+       <div className="fenix-maint-financial-summary">
+        <span>Peças <strong>{priceBRL(newPartsTotal)}</strong></span>
+        <span>Mão de obra <strong>{priceBRL(newLabor)}</strong></span>
+        <span className="fenix-maint-financial-total">Total da manutenção <strong>{priceBRL(newTotal)}</strong></span>
+       </div>
+      </div>
       <label className="fenix-maint-notes">Observações gerais<textarea rows={3} value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))}/></label>
       <div className="fenix-maint-file-field">
         <label>Anexos da manutenção — opcional (até 50 MB por arquivo)
@@ -621,6 +646,11 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
       <div><strong>{vehicleNamed(r.vehicle_id)}</strong><span>{new Date(r.performed_on+'T12:00:00').toLocaleDateString('pt-BR')} · {Number(r.odometer).toLocaleString('pt-BR')} km</span></div>
       <p>{(r.fenix_maintenance_record_items||[]).map(ri=>named(ri.item_id)+(ri.side&&ri.side!=='none'?' ('+(sideLabel[ri.side]||ri.side)+')':'')+' → '+Number(ri.next_due_km).toLocaleString('pt-BR')+' km'+(ri.next_due_date?' ou '+new Date(ri.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'')).join(' · ')}</p>
       {r.workshop&&<small>Responsável: {r.workshop}</small>}
+      <div className="fenix-maint-history-cost">
+       <span>Peças: <strong>{priceBRL(recordPartsTotal(r))}</strong></span>
+       <span>Mão de obra: <strong>{priceBRL(r.labor_cost)}</strong></span>
+       <span>Total: <strong>{priceBRL(recordPartsTotal(r)+Number(r.labor_cost||0))}</strong></span>
+      </div>
       <div className="fenix-maint-attachments">
         {(attachments.filter(a=>a.record_id===r.id)).map(a=>
           <button type="button" className="secondary fenix-maint-attachment-link" key={a.id} onClick={()=>openFile(a)}
