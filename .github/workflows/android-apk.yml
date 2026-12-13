@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
       - 'package.json'
       - 'vite.config.js'
       - 'capacitor.config.json'
@@ -51,9 +48,6 @@ jobs:
       - name: Instalar dependências do aplicativo web
         run: npm install --no-audit --no-fund
 
-      - name: Instalar Capacitor para esta compilação
-        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
-
       - name: Compilar aplicação para o celular
         env:
           VITE_SUPABASE_URL: https://lagqcyzboczcxwhezrhp.supabase.co
@@ -70,15 +64,62 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet pillow cairosvg
           python scripts/generate_android_branding.py
 
+      - name: Configurar assinatura permanente se cadastrada
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.FENIX_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.FENIX_ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.FENIX_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.FENIX_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_STORE_PASSWORD}" && -n "${ANDROID_KEY_ALIAS}" && -n "${ANDROID_KEY_PASSWORD}" ]]; then
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > android/fenix-release.jks
+            cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  fenixPermanent {
+                      storeFile file("${rootDir}/fenix-release.jks")
+                      storePassword System.getenv("ANDROID_STORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.fenixPermanent
+                  }
+              }
+          }
+          GRADLE
+            echo "signed" > android-signing-mode.txt
+            echo "Assinatura permanente habilitada por secrets do GitHub."
+          else
+            echo "debug" > android-signing-mode.txt
+            echo "::warning::Sem chave permanente nos secrets. APK de teste terá assinatura temporária e pode exigir reinstalação."
+          fi
+
       - name: Gerar instalador APK
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.FENIX_ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.FENIX_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.FENIX_ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          if [[ "$(cat ../android-signing-mode.txt)" == "signed" ]]; then
+            ./gradlew --no-daemon assembleRelease
+          else
+            ./gradlew --no-daemon assembleDebug
+          fi
 
       - name: Preparar arquivo para download
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-android.apk
+          if [[ "$(cat android-signing-mode.txt)" == "signed" ]]; then
+            cp android/app/build/outputs/apk/release/app-release.apk fenix-gestao-frota-android.apk
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-android.apk
+          fi
           ls -lh fenix-gestao-frota-android.apk
 
       - name: Disponibilizar APK
