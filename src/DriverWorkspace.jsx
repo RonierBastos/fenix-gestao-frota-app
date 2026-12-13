@@ -315,7 +315,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     <div className="driver-welcome">
      <div className="driver-title-overline">MINHA OPERAÇÃO</div>
      <h1>{tab==='history'?'Abastecimentos':tab==='averages'?'Médias de consumo':tab==='alerts'?'Meus alertas':tab==='maintenance'?'Manutenções':'Minha conta'}</h1>
-     {tab!=='account'&&<p>{tab==='maintenance'?'Registre e edite as manutenções dos caminhões autorizados.':'Registre e consulte os abastecimentos com facilidade.'}</p>}
+     {tab!=='account'&&<p>{tab==='maintenance'?'Registre novas manutenções dos caminhões autorizados.':'Registre e consulte os abastecimentos com facilidade.'}</p>}
     </div>
     {(tab==='history'||tab==='averages')&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
       <option value="all">Todos os meus veículos</option>{historyVehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
