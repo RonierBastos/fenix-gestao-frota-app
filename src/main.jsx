@@ -5,6 +5,7 @@ import { LayoutDashboard, Truck, Users, Wrench, Fuel, FileText, Bell, Plus, Sear
 import './styles.css';
 import './fenix-theme.css';
 import DriverWorkspace from './DriverWorkspace.jsx';
+import FenixReports from './FenixReports.jsx';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -2526,7 +2527,7 @@ function App(){
     </section>
     </>}</section>}
  {page==='Manutenção'&&<MaintenanceWorkspace client={supabase} vehicles={vehicles} admin={isFuelingAdmin} manager={isManager} notify={notify}/>}
- {page==='Relatórios'&&<Coming title="Relatórios" desc="Relatórios por período e por veículo serão habilitados após a estrutura de dados operacional." items={['Visões diária, mensal e anual','Custos de combustível e manutenção','Exportação para Excel e PDF']} online={onlineMode}/>}
+ {page==='Relatórios'&&<FenixReports client={supabase} vehicles={vehicles} allowed={!!profile?.active&&['admin','manager'].includes(profile?.role)}/>}}
  
  {page==='Alertas'&&<section className="content fenix-alert-center">
    <div className="page-heading">
