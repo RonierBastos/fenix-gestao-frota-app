@@ -21,7 +21,12 @@ const arla=v=>/arla/i.test(String(v||''));
 const filled=f=>['full','assumed_full'].includes(f.tank_fill_status)||(f.tank_fill_status==null&&f.full_tank===true);
 const confirmed=f=>f.tank_fill_status==='full'||(f.tank_fill_status==null&&f.full_tank===true);
 const sortByDate=(a,b)=>new Date(a.fueling_at||a.created_at)-new Date(b.fueling_at||b.created_at)||numeric(a.odometer)-numeric(b.odometer);
-const csvValue=value=>'"'+String(value??'').replaceAll('"','""')+'"';
+const csvValue=value=>{
+ const raw=String(value??'');
+ // Protege a abertura de CSV em planilhas contra fórmulas em textos de cadastro.
+ const safe=/^[\s]*[=+@-]/.test(raw)&&isNaN(Number(raw))?"'"+raw:raw;
+ return '"'+safe.replaceAll('"','""')+'"';
+};
 const makeCsv=rows=>rows.map(line=>line.map(csvValue).join(';')).join('\r\n');
 function downloadCsv(name,rows){
  const blob=new Blob(['\ufeff'+makeCsv(rows)],{type:'text/csv;charset=utf-8;'});
