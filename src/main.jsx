@@ -6,6 +6,8 @@ import './styles.css';
 import './fenix-theme.css';
 import DriverWorkspace from './DriverWorkspace.jsx';
 import FenixReports from './FenixReports.jsx';
+import { Capacitor } from '@capacitor/core';
+import { startNativeUpdates } from './native-updates.js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -3165,8 +3167,21 @@ function TeamPanel({client,admin,manager,vehicles,notify}){
 function VehicleTable({vehicles,currentKmByVehicle,onEdit,onDelete}){return <div className="table-wrap"><table><thead><tr><th>VEÍCULO</th><th>TIPO</th><th title="Quilometragem do último abastecimento registrado">KM ATUAL</th><th>COMBUSTÍVEL</th><th>STATUS</th><th>AÇÕES</th></tr></thead><tbody>{vehicles.map(v=><tr key={v.id}><td><div className="vehicle-cell"><span className="vehicle-icon"><Truck size={18}/></span><div><b>{v.plate}</b><small>{v.model}</small></div></div></td><td>{v.kind||'—'}</td><td title="Atualizado automaticamente a partir do último abastecimento registrado">{currentKmByVehicle.has(v.id)?`${currentKmByVehicle.get(v.id).toLocaleString('pt-BR')} km`:<span className="muted">Aguardando abastecimento</span>}</td><td>{v.fuel||'—'}</td><td><span className={`pill ${v.status==='Em operação'?'pill-green':v.status==='Inativo'?'pill-gray':'pill-amber'}`}><i/>{v.status||'Em operação'}</span></td><td><div className="row-actions">{onEdit&&<button className="icon-btn" title="Editar veículo" onClick={()=>onEdit(v)}><Pencil size={16}/></button>}{onDelete&&<button className="icon-btn danger-hover" title="Excluir veículo" onClick={()=>onDelete(v)}><Trash2 size={16}/></button>}{!onEdit&&!onDelete&&<span className="muted">Consulta</span>}</div></td></tr>)}</tbody></table></div>}
 function Coming({title,desc,items,online}){return <section className="content"><div className="page-heading"><div><p className="eyebrow">MÓDULO DO SISTEMA</p><h1>{title}</h1><p className="muted">{desc}</p></div><span className="coming-badge">Em desenvolvimento</span></div><div className="panel coming-panel"><div className="coming-illustration"><Wrench size={30}/></div><h2>Próxima etapa do projeto</h2><p>Este módulo está no plano de implementação, mas ainda não grava nem processa registros reais.</p><div className="feature-list">{items.map(x=><div key={x}><CheckCircle2 size={18}/><span>{x}</span></div>)}</div><div className="notice"><div className="notice-icon"><AlertTriangle size={19}/></div><div><b>{online?'Conexão online não significa módulo concluído':'Modo local de demonstração'}</b><p>{online?'Mesmo com banco configurado, este módulo precisa de tabelas, regras de acesso e testes antes de ser usado pela equipe.':'Para uso simultâneo pela equipe, conecte um banco de dados online e publique a aplicação.'}</p></div></div></div></section>}
 
-createRoot(document.getElementById('root')).render(<App/>);
-if(import.meta.env.PROD && 'serviceWorker' in navigator){
+function NativeUpdateBoot(){
+ useEffect(()=>{startNativeUpdates()},[]);
+ return null;
+}
+createRoot(document.getElementById('root')).render(<><App/><NativeUpdateBoot/></>);
+// O service worker é usado somente pelo site: no APK o Capacitor Updater gerencia
+// o bundle local e evita conflitos de cache durante atualizações OTA.
+if(Capacitor.isNativePlatform()){
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.getRegistrations().then(regs=>Promise.all(regs.map(r=>r.unregister()))).catch(()=>{});
+ }
+ if('caches' in window){
+  caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('fenix-app-shell-')).map(k=>caches.delete(k)))).catch(()=>{});
+ }
+}else if(import.meta.env.PROD && 'serviceWorker' in navigator){
  window.addEventListener('load',()=>{
   navigator.serviceWorker.register(import.meta.env.BASE_URL+'sw.js',{scope:import.meta.env.BASE_URL})
    .catch(error=>console.warn('Cache para uso offline indisponível:',error.message));
