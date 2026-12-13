@@ -345,11 +345,14 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   'video/mp4','video/quicktime','video/webm','audio/mpeg','audio/mp4','audio/wav',
   'audio/webm','audio/ogg','audio/x-m4a','application/octet-stream'];
  const fileMime=(file)=>{
-  if(file.type&&fileTypes.includes(file.type))return file.type;
   const ext=(file.name.split('.').pop()||'').toLowerCase();
-  return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',
+  const supported={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',
     pdf:'application/pdf',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',
-    mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg'})[ext]||'';
+    mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg'};
+  const expected=supported[ext];
+  if(!expected)return '';
+  if(file.type&&file.type!=='application/octet-stream'&&!fileTypes.includes(file.type))return '';
+  return expected;
  };
  const fileSize=bytes=>bytes>=1024*1024?(bytes/(1024*1024)).toFixed(1)+' MB':Math.ceil(bytes/1024)+' KB';
  async function uploadFiles(recordId,files){
@@ -388,16 +391,25 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   const result=await uploadFiles(recordId,files);
   setUploadingRecord(null);
   if(result.ok)notify(result.ok+' arquivo(s) anexado(s) à manutenção.');
-  if(result.fail.length)setError('Falha em alguns anexos: '+result.fail.join(' | '));
   await refresh();
+  if(result.fail.length)setError('Falha em alguns anexos: '+result.fail.join(' | '));
  }
  async function openFile(attachment){
   setError('');
+  const preview=window.open('about:blank','_blank');
+  if(preview)preview.opener=null;
   const {data,error:err}=await client.storage.from('fenix-maintenance').createSignedUrl(
-    attachment.storage_path,180,{download:false}
+    attachment.storage_path,180
   );
-  if(err||!data?.signedUrl){setError('Não foi possível abrir o anexo: '+(err?.message||'sem endereço'));return}
-  window.open(data.signedUrl,'_blank','noopener,noreferrer');
+  if(err||!data?.signedUrl){
+   if(preview)preview.close();
+   setError('Não foi possível abrir o anexo: '+(err?.message||'sem endereço'));return;
+  }
+  if(preview)preview.location.replace(data.signedUrl);
+  else {
+   const link=document.createElement('a');link.href=data.signedUrl;link.target='_blank';link.rel='noopener noreferrer';
+   document.body.appendChild(link);link.click();link.remove();
+  }
  }
  async function saveRecord(e){
   e.preventDefault();if(saving||!form.vehicle_id)return;
