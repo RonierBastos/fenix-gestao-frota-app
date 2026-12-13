@@ -48,6 +48,19 @@ export async function listJobs(userId){
   tx.oncomplete=()=>db.close();tx.onerror=()=>db.close();
  });
 }
+// OTA não deve ser aplicada enquanto houver registros ou rascunhos não enviados,
+// mesmo que tenham sido criados por outro motorista neste dispositivo.
+export async function hasUnsentLocalData(){
+ const db=await openDb();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction([STORE,DRAFTS],'readonly');
+  const jobs=tx.objectStore(STORE).count();
+  const drafts=tx.objectStore(DRAFTS).count();
+  tx.oncomplete=()=>{db.close();resolve(jobs.result>0||drafts.result>0)};
+  tx.onerror=()=>{db.close();reject(tx.error||new Error('Não foi possível verificar registros pendentes'))};
+  tx.onabort=()=>{db.close();reject(tx.error||new Error('Verificação local abortada'))};
+ });
+}
 async function saveJob(row){await dbRun('readwrite',store=>store.put(row))}
 export async function discardJob(id){await dbRun('readwrite',store=>store.delete(id))}
 const duplicate=e=>e?.code==='23505'||/already exists|duplicate key|resource already exists|the resource already exists/i.test(e?.message||'');
