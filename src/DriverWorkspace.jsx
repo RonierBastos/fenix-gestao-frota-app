@@ -9,7 +9,7 @@ function fmt(n,d=2){return Number(n).toLocaleString('pt-BR',{minimumFractionDigi
 function cash(n){return Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
 const recordTime=f=>f.fueling_at||f.created_at;
 const brazilMonthKey=(value)=>{const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).formatToParts(new Date(value));return parts.find(x=>x.type==='year')?.value+'-'+parts.find(x=>x.type==='month')?.value};
-const brazilMonthLabel=(value)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}).format(new Date(value));
+const brazilMonthLabel=(value)=>{const label=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}).format(new Date(value));return label.charAt(0).toLocaleUpperCase('pt-BR')+label.slice(1)};
 const fuelUnit=t=>t==='GNV'?'m³':'L';
 function useRecords(client,user){
  const [vehicles,setVehicles]=useState([]),[fuelings,setFuelings]=useState([]),[allowedVehicleIds,setAllowedVehicleIds]=useState([]),[metrics,setMetrics]=useState({per_record:[],monthly:[],arla:[],annual:[]}),[loading,setLoading]=useState(true),[error,setError]=useState('');
