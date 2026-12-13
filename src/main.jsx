@@ -380,7 +380,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
  return <section className="content fenix-maintenance-page">
    <div className="page-heading">
     <div><p className="eyebrow">CONTROLE PREVENTIVO</p><h1>Manutenções</h1>
-     <p className="muted">Vários itens por manutenção; alertas a 2.000 km, 1.000 km e no vencimento, respeitando também o prazo por data.</p></div>
+     <p className="muted">Vários itens por manutenção, alertas configuráveis por item e caminhão, prazos por km/data e identificação de lados.</p></div>
     <div className="fenix-maint-actions">
       {admin&&<button type="button" className="secondary" onClick={()=>{setCatalogOpen(v=>!v);setFormOpen(false)}}>{catalogOpen?'Fechar itens':'Cadastrar item'}</button>}
       {(admin||manager)&&<button type="button" className="primary" onClick={openRecord}><Plus size={16}/> Nova manutenção</button>}
@@ -509,8 +509,8 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    </div>}
    <div className="fenix-maint-stats">
     <article className="panel"><small>Vencidas</small><strong className="is-overdue">{counts.overdue}</strong></article>
-    <article className="panel"><small>Até 2.000 km / prazo</small><strong className="is-upcoming">{counts.at2000}</strong></article>
-    <article className="panel"><small>Até 1.000 km</small><strong className="is-upcoming">{counts.at1000}</strong></article>
+    <article className="panel"><small>Primeiro aviso</small><strong className="is-upcoming">{counts.at2000}</strong></article>
+    <article className="panel"><small>Segundo aviso</small><strong className="is-upcoming">{counts.at1000}</strong></article>
     <article className="panel"><small>Em dia</small><strong className="is-ok">{counts.ok}</strong></article>
    </div>
    <div className="panel">
@@ -1026,14 +1026,14 @@ function App(){
   const maintenanceAttention=useMemo(()=>{
     const automatic=(maintenanceDueAlerts||[]).filter(d=>d.status!=='ok').map(d=>({
       id:d.vehicle_id,plate:d.plate,model:d.model,
-      status:d.status==='overdue'?'Vencida':d.status==='upcoming_1000'?'Até 1.000 km':'Até 2.000 km / prazo próximo',
+      status:d.status==='overdue'?'Vencida':d.status==='upcoming_1000'?'Segundo aviso':'Primeiro aviso',
       notes:'',kind:'schedule',maintenanceItemId:d.item_id,recordId:d.record_id,
       itemName:d.item_name,side:d.side,nextDueKm:d.next_due_km,nextDueDate:d.next_due_date,
       currentKm:d.current_km,remainingKm:d.remaining_km,remainingDays:d.remaining_days
     }));
     const manual=vehicles.filter(v=>v.status==='Manutenção próxima'||v.status==='Em manutenção');
     return [...automatic,...manual].sort((a,b)=>{
-      const score=x=>x.status==='Vencida'?0:x.status==='Até 1.000 km'?1:x.status==='Até 2.000 km / prazo próximo'?2:x.status==='Manutenção próxima'?3:4;
+      const score=x=>x.status==='Vencida'?0:x.status==='Segundo aviso'?1:x.status==='Primeiro aviso'?2:x.status==='Manutenção próxima'?3:4;
       return score(a)-score(b)||String(a.plate).localeCompare(String(b.plate));
     });
   },[vehicles,maintenanceDueAlerts]);
@@ -2351,7 +2351,7 @@ function App(){
     <div className="fenix-alert-stats fenix-maintenance-stats">
       <div className="panel"><small>Alertas de manutenção</small><strong>{maintenanceAttention.length}</strong></div>
       <div className="panel"><small>Vencidas</small><strong>{maintenanceAttention.filter(v=>v.status==='Vencida').length}</strong></div>
-      <div className="panel"><small>Próximas</small><strong>{maintenanceAttention.filter(v=>['Até 1.000 km','Até 2.000 km / prazo próximo','Manutenção próxima'].includes(v.status)).length}</strong></div>
+      <div className="panel"><small>Próximas</small><strong>{maintenanceAttention.filter(v=>['Primeiro aviso','Segundo aviso','Manutenção próxima'].includes(v.status)).length}</strong></div>
     </div>
     <div className="panel">
       <div className="panel-heading"><div><h2>Manutenções próximas e vencidas</h2>
