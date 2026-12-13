@@ -65,6 +65,11 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Aplicar logo oficial no ícone do aplicativo
+        run: |
+          python -m pip install --disable-pip-version-check --quiet pillow cairosvg
+          python scripts/generate_android_branding.py
+
       - name: Gerar instalador APK
         run: |
           cd android
