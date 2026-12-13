@@ -259,6 +259,15 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
   at1000:shown.filter(x=>x.status==='upcoming_1000').length,
   at2000:shown.filter(x=>x.status==='upcoming_2000').length,
   ok:shown.filter(x=>x.status==='ok').length};
+ function recalculateMaintenanceLine(key){
+  setForm(f=>({...f,items:f.items.map(line=>{
+    if(line.key!==key)return line;
+    const rule=getRule(line.item_id,f.vehicle_id);
+    const km=Number(f.odometer);
+    if(!rule?.interval_km||!Number.isSafeInteger(km)||km<0)return line;
+    return {...line,next_due_km:String(km+Number(rule.interval_km)),kmManual:false};
+  })}));
+ }
  function updateLine(key,field,value){
   setForm(f=>({...f,items:f.items.map(x=>{
     if(x.key!==key)return x;
@@ -480,7 +489,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    const items=(record.fenix_maintenance_record_items||[]).map(ri=>({
     key:ri.id,item_id:ri.item_id,side:ri.side||'none',
     next_due_km:String(ri.next_due_km),next_due_date:ri.next_due_date||'',
-    cost:ri.cost==null?'':String(ri.cost),notes:ri.notes||'',kmManual:true,dateManual:true
+    cost:ri.cost==null?'':String(ri.cost),notes:ri.notes||'',kmManual:!getRule(ri.item_id,record.vehicle_id)?.interval_km,dateManual:true
    }));
    setForm({vehicle_id:record.vehicle_id,performed_on:record.performed_on,odometer:String(record.odometer),
     workshop:record.workshop||'',labor_cost:record.labor_cost==null?'':String(record.labor_cost),
@@ -601,7 +610,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
        <label>Oficina / responsável<input value={form.workshop} maxLength={150} onChange={e=>setForm(f=>({...f,workshop:e.target.value}))}/></label>
       </div>
       <h3>Itens realizados</h3>
-      <p className="muted">{editingRecordId?'Você está corrigindo um registro já existente. As próximas trocas informadas serão mantidas, salvo se forem editadas; as correções ficarão na auditoria. ':' '}Os prazos são sugeridos pelas regras do item ou caminhão, mas podem ser alterados. A data sugerida é calculada a partir da data desta manutenção: uma nova troca reinicia o prazo em meses. Você também pode remover o prazo temporal neste serviço. Para itens laterais, escolha esquerdo, direito ou ambos.</p>
+      <p className="muted">{editingRecordId?'Você está corrigindo um registro já existente. Ao alterar o hodômetro, a próxima troca será recalculada para itens com intervalo padrão, salvo se você alterar manualmente o campo de próxima troca. Também há um botão para recalcular cada item. As correções ficam na auditoria. ':' '}Os prazos são sugeridos pelas regras do item ou caminhão, mas podem ser alterados. A data sugerida é calculada a partir da data desta manutenção: uma nova troca reinicia o prazo em meses. Você também pode remover o prazo temporal neste serviço. Para itens laterais, escolha esquerdo, direito ou ambos.</p>
       {form.items.map((line,index)=><div className="fenix-maint-line" key={line.key}>
        <label>Item {index+1} *<select required value={line.item_id} onChange={e=>updateLine(line.key,'item_id',e.target.value)}><option value="">Selecione</option>{catalog.filter(c=>c.active||editingRecordId&&form.items.some(line=>line.item_id===c.id)).map(c=><option key={c.id} value={c.id}>{c.name}{!c.active?' (arquivado)':''}</option>)}</select></label>
        {catalog.find(i=>i.id===line.item_id)?.requires_side&&
@@ -609,7 +618,9 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
          <option value="none">Selecione o lado</option><option value="left">Esquerdo</option>
          <option value="right">Direito</option><option value="both">Ambos (esquerdo e direito)</option>
         </select></label>}
-       <label>Próxima troca (km) *<input type="number" step="1" min="1" required value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/></label>
+       <label>Próxima troca (km) *<input type="number" step="1" min="1" required value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/>
+        {editingRecordId&&getRule(line.item_id,form.vehicle_id)?.interval_km&&<button type="button" className="secondary fenix-maint-recalc" onClick={()=>recalculateMaintenanceLine(line.key)}>Recalcular pelo intervalo de {Number(getRule(line.item_id,form.vehicle_id).interval_km).toLocaleString('pt-BR')} km</button>}
+       </label>
        <label>Próxima troca (data) · opcional<input type="date" value={line.next_due_date}
         onChange={e=>updateLine(line.key,'next_due_date',e.target.value)}/>
         <small>Regra de meses: sempre contada da data deste serviço. Apague para não programar por data.</small>
