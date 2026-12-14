@@ -85,9 +85,8 @@ const editWithinFiveDays=record=>{
 export default function DriverWorkspace({client,session,profile,onLogout,theme,onToggleTheme}){
  const {vehicles,fuelings,allowedVehicleIds,metrics,thresholds,loading,error,reload}=useRecords(client,session?.user);
  const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[chartVehicleId,setChartVehicleId]=useState(''),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
- const [averagesView,setAveragesView]=useState('annual');
+ const [averagesView,setAveragesView]=useState('monthly');
  const [averagesYear,setAveragesYear]=useState(String(new Date().getFullYear()));
- const [averagesMonth,setAveragesMonth]=useState(brazilMonthKey(new Date()));
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
  const [profilePhotoPath,setProfilePhotoPath]=useState(profile?.avatar_path||null),[profilePhotoUrl,setProfilePhotoUrl]=useState('');
  const [uploadingAvatar,setUploadingAvatar]=useState(false),[accountNotice,setAccountNotice]=useState('');
@@ -164,17 +163,16 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const chartVehicle=historyVehicles.find(v=>v.id===chartVehicleId);
  const selected=chartVehicle;
  const availableYears=useMemo(()=>[...new Set([currentMonth.slice(0,4),...(metrics.annual||[]).map(row=>row.month?.slice(0,4)).filter(Boolean)])].sort((a,b)=>b.localeCompare(a)),[metrics,currentMonth]);
- const availableMonths=useMemo(()=>[...new Set([currentMonth,...(metrics.monthly||[]).filter(row=>row.vehicle_id===chartVehicleId).map(row=>row.month).filter(Boolean)])].sort((a,b)=>b.localeCompare(a)),[metrics,currentMonth,chartVehicleId]);
  const currentFuelMetrics=useMemo(()=>{
-   const rows=(metrics.monthly||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month===averagesMonth);
+   const rows=(metrics.monthly||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month===currentMonth);
    if(!rows.length)return null;
    const primary=rows.find(m=>m.fuel_type===chartVehicle?.fuel)||rows.find(m=>m.fuel_type!=='GNV')||rows[0];
    return {...primary,unit:primary.fuel_type==='GNV'?'km/m³':'km/L'};
- },[metrics,chartVehicleId,averagesMonth,chartVehicle?.fuel]);
+ },[metrics,chartVehicleId,currentMonth,chartVehicle?.fuel]);
  const monthlyChange=useMemo(()=>{
    const current=Number(currentFuelMetrics?.average);
    if(!currentFuelMetrics||!Number.isFinite(current)||current<=0)return null;
-   const [year,month]=averagesMonth.split('-').map(Number);
+   const [year,month]=currentMonth.split('-').map(Number);
    const previousDate=new Date(Date.UTC(year,month-2,1));
    const previousMonth=previousDate.getUTCFullYear()+'-'+String(previousDate.getUTCMonth()+1).padStart(2,'0');
    const previous=(metrics.monthly||[]).find(m=>m.vehicle_id===chartVehicleId&&m.month===previousMonth&&m.fuel_type===currentFuelMetrics.fuel_type);
@@ -182,8 +180,8 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    if(!previous||!Number.isFinite(previousAverage)||previousAverage<=0)return null;
    const percent=(current-previousAverage)/previousAverage*100;
    return {percent,previousAverage,previousMonth};
- },[metrics,chartVehicleId,averagesMonth,currentFuelMetrics]);
- const currentArla=useMemo(()=>((metrics.arla||[]).find(m=>m.vehicle_id===chartVehicleId&&m.month===averagesMonth)||null),[metrics,chartVehicleId,averagesMonth]);
+ },[metrics,chartVehicleId,currentMonth,currentFuelMetrics]);
+ const currentArla=useMemo(()=>((metrics.arla||[]).find(m=>m.vehicle_id===chartVehicleId&&m.month===currentMonth)||null),[metrics,chartVehicleId,currentMonth]);
  const annualChart=useMemo(()=>{
    const source=new Map((metrics.annual||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month.startsWith(averagesYear)).map(m=>[m.month,m]));
    return Array.from({length:12},(_,index)=>{
@@ -427,12 +425,10 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
            className={chartVehicleId===v.id?'selected':''} onClick={()=>setChartVehicleId(v.id)}>{v.plate}</button>)}
         </div>
       </div>
-      <label className="driver-average-period">
-        <span>{averagesView==='annual'?'Ano de referência':'Mês de referência'}</span>
-        {averagesView==='annual'
-          ?<select value={averagesYear} onChange={e=>setAveragesYear(e.target.value)}>{availableYears.map(y=><option key={y} value={y}>{y}</option>)}</select>
-          :<select value={averagesMonth} onChange={e=>setAveragesMonth(e.target.value)}>{availableMonths.map(m=><option key={m} value={m}>{brazilMonthLabel(m+'-01T12:00:00')}</option>)}</select>}
-      </label>
+      {averagesView==='annual'&&<label className="driver-average-period">
+        <span>Ano de referência</span>
+        <select value={averagesYear} onChange={e=>setAveragesYear(e.target.value)}>{availableYears.map(y=><option key={y} value={y}>{y}</option>)}</select>
+      </label>}
       {averagesView==='annual'?
        <div className="driver-year-card">
         <div className="driver-year-heading"><div><span>EVOLUÇÃO DE CONSUMO</span><h2>Minha média anual · {averagesYear}</h2></div><BarChart3 size={25}/></div>
@@ -459,7 +455,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
        <div className="driver-monthly-panel">
         <header className="driver-monthly-header">
           <span className="driver-monthly-icon"><Truck size={23}/></span>
-          <div><small>DESEMPENHO DO MÊS</small><h2>{selected?.plate||'Caminhão'}</h2><p>{selected?.model||''} · {brazilMonthLabel(averagesMonth+'-01T12:00:00')}</p></div>
+          <div><small>DESEMPENHO DO MÊS</small><h2>{selected?.plate||'Caminhão'}</h2><p>{selected?.model||''} · {brazilMonthLabel(today)}</p></div>
         </header>
         <div className="driver-average-hero">
           <span><Gauge size={18}/> MINHA MÉDIA NO MÊS</span>
