@@ -80,7 +80,7 @@ export default function DriverPhotoPicker({title,value,onSelect,onRemove,disable
      <img src={previewUrl} alt={'Foto selecionada: '+title}/><Maximize2 size={17}/>
     </button>
     {typeof onRemove==='function'&&<button type="button" className="fenix-photo-remove-icon"
-      disabled={disabled} onClick={onRemove} title={'Remover foto de '+title} aria-label={'Remover foto de '+title}>
+      disabled={disabled} onClick={()=>{if(window.confirm('Remover a foto de '+title+'?'))onRemove()}} title={'Remover foto de '+title} aria-label={'Remover foto de '+title}>
      <Trash2 size={17}/>
     </button>}
    </div>:
