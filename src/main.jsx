@@ -145,7 +145,7 @@ function FuelingAverageBadge({record,metric}){
     '. Um abastecimento parcial pode distorcer o consumo aparente.';
   return <span className={'fenix-fuelings-avg-badge is-'+assessment.level} title={tooltip}
     aria-label={tooltip}>
-    <strong>{Number(metric.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} {unit}</strong>
+    <strong>{Number(metric.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} {unit}{metric.excluded?' ⚠':''}</strong>
   </span>;
 }
 function formatKmL(value){return Number(value).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km/L';}
