@@ -96,7 +96,7 @@ jobs:
       - name: Instalar mesmas dependências da compilação antiga
         run: |
           npm install --no-audit --no-fund
-          npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0 @capgo/capacitor-updater@8.0.0
+          npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0 @capgo/capacitor-updater@8.53.0
 
       - name: Compilar aplicativo antigo
         env:
