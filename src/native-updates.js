@@ -3,11 +3,12 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { hasUnsentLocalData } from './driver-offline.js';
 
 // Mudanças no ícone do Android dependem de recompilação nativa, não de OTA.
-const OTA_ORIGIN = 'https://ronierbastos.github.io/fenix-gestao-frota-app/ota/';
+const OTA_CHANNEL = import.meta.env.VITE_FENIX_OTA_CHANNEL === 'pilot' ? 'pilot' : 'stable';
+const OTA_ORIGIN = 'https://ronierbastos.github.io/fenix-gestao-frota-app/'+(OTA_CHANNEL==='pilot'?'ota-pilot/':'ota/');
 const SCHEMA = 1;
 const CHECK_INTERVAL_MS = 6*60*60*1000;
-const LAST_CHECK_KEY = 'fenix:ota-last-check';
-const PENDING_KEY = 'fenix:ota-pending-bundle';
+const LAST_CHECK_KEY = 'fenix:ota-'+OTA_CHANNEL+'-last-check';
+const PENDING_KEY = 'fenix:ota-'+OTA_CHANNEL+'-pending-bundle';
 let inFlight = null;
 let started = false;
 
@@ -18,7 +19,7 @@ function compareVersions(a,b){
  return 0;
 }
 function validManifest(m){
- if(!m||m.schema!==SCHEMA||m.channel!=='stable'||m.minNativeSchema!==1)return false;
+ if(!m||m.schema!==SCHEMA||m.channel!==OTA_CHANNEL||m.minNativeSchema!==1)return false;
  if(!/^\d+\.\d+\.\d+$/.test(m.version||''))return false;
  if(!/^[a-f0-9]{64}$/i.test(m.checksum||''))return false;
  if(typeof m.url!=='string'||!m.url.startsWith(OTA_ORIGIN+'bundles/'))return false;
