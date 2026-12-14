@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {CalendarDays,Download,Printer,RefreshCw,Truck,Fuel,Wrench,BarChart3,AlertCircle} from 'lucide-react';
 import './FenixReports.css';
-import {calculateFleetFuelAverages} from './fenix-fuel-averages.js';
+import {calculateFleetFuelAverages,calculateFleetFuelIntervals} from './fenix-fuel-averages.js';
 
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const number=(v,d=0)=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -47,35 +47,24 @@ async function fetchAll(makeQuery){
  }
  throw new Error('O período possui mais de 30 mil registros. Selecione um intervalo menor.');
 }
-function safeFuelAverage(fuels,plate,start,end,estimated=false){
- // Inclui o abastecimento cheio imediatamente anterior ao período, se existir.
- // Só contabiliza intervalos que se encerram dentro do período selecionado.
- const entries=fuels.filter(f=>!arla(f.fuel_type)).slice().sort(sortByDate);
- let previous=null,intermediateLiters=0,validLiters=0,km=0,intervals=0,excluded=0;
- const normalized=String(plate||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
- for(const f of entries){
-  const day=localDay(f.fueling_at||f.created_at);
-  if(day>end)break;
-  if(isTankFull(f,estimated)){
-   if(previous){
-    const distance=numeric(f.odometer)-numeric(previous.odometer);
-    const qty=intermediateLiters+numeric(f.liters);
-    if(distance>0&&qty>0&&day>=start){
-     const average=distance/qty;
-     const disallowed=Boolean(f.exclude_from_adjusted_average)||
-      (normalized==='SQZ0G45'&&average>15);
-     if(disallowed)excluded++;
-     else{km+=distance;validLiters+=qty;intervals++}
-    }
-   }
-   previous=f;intermediateLiters=0;
-  }else if(previous){
-   intermediateLiters+=numeric(f.liters);
-  }
- }
- return {average:intervals&&validLiters>0?km/validLiters:null,km,liters:validLiters,intervals,excluded,estimated};
+// O consumo dos relatórios também usa os ciclos compartilhados da frota.
+// O período selecionado só decide quais ciclos entram na soma (pela data final).
+function summarizeSharedIntervals(intervals,vehicle,start,end,onlyConfirmed=false){
+ const selected=intervals.filter(row=>
+  row.vehicleId===vehicle.id &&
+  row.fuelType===vehicle.fuel &&
+  !row.excluded &&
+  (!onlyConfirmed||!row.estimated) &&
+  localDay(row.date)>=start&&localDay(row.date)<=end);
+ const km=selected.reduce((sum,row)=>sum+row.distance,0);
+ const liters=selected.reduce((sum,row)=>sum+row.liters,0);
+ return {average:liters>0?km/liters:null,km,liters,intervals:selected.length,
+  excluded:intervals.filter(row=>row.vehicleId===vehicle.id&&row.fuelType===vehicle.fuel&&row.excluded
+    &&localDay(row.date)>=start&&localDay(row.date)<=end).length,
+  estimated:onlyConfirmed===false&&selected.some(row=>row.estimated)};
 }
 function makeReport(fuelings,maintenance,vehicles,fuelingHistory,start,end){
+ const intervals=calculateFleetFuelIntervals(fuelingHistory,vehicles);
  const byVehicle=vehicles.map(vehicle=>{
   const fuel=fuelings.filter(f=>f.vehicle_id===vehicle.id);
   const services=maintenance.filter(r=>r.vehicle_id===vehicle.id);
@@ -89,8 +78,8 @@ function makeReport(fuelings,maintenance,vehicles,fuelingHistory,start,end){
    arlaCost:additive.reduce((sum,f)=>sum+numeric(f.total_amount),0),
    fuelLiters:regularFuel.reduce((sum,f)=>sum+numeric(f.liters),0),
    arlaLiters:additive.reduce((sum,f)=>sum+numeric(f.liters),0),
-   avg:safeFuelAverage(fuelingHistory.filter(f=>f.vehicle_id===vehicle.id),vehicle.plate,start,end),
-   avgEstimated:safeFuelAverage(fuelingHistory.filter(f=>f.vehicle_id===vehicle.id),vehicle.plate,start,end,true),
+   avg:summarizeSharedIntervals(intervals,vehicle,start,end,true),
+   avgEstimated:summarizeSharedIntervals(intervals,vehicle,start,end,false),
    kmDifference:difference};
  });
  return byVehicle;
