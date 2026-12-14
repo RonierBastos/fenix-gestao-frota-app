@@ -15,6 +15,9 @@ on:
       - 'scripts/transplant_vehicle_ui.py'
       - 'src/main.jsx'
       - 'src/driver.css'
+      - 'src/DriverPerformanceAdmin.jsx'
+      - 'src/driver-performance-admin.css'
+      - 'scripts/transplant_driver_performance.py'
       - 'src/DriverMaintenance.jsx'
       - 'src/driver-maintenance.css'
       - 'public/fenix-header-light.svg'
@@ -44,6 +47,8 @@ jobs:
           cp src/DriverWorkspace.jsx /tmp/fenix-driver-workspace.jsx
           cp src/driver-offline.js /tmp/fenix-driver-offline.js
           cp src/driver.css /tmp/fenix-driver.css
+          cp src/DriverPerformanceAdmin.jsx /tmp/fenix-driver-performance-admin.jsx
+          cp src/driver-performance-admin.css /tmp/fenix-driver-performance-admin.css
           cp src/DriverMaintenance.jsx /tmp/fenix-driver-maintenance.jsx
           cp src/driver-maintenance.css /tmp/fenix-driver-maintenance.css
           cp src/main.jsx /tmp/fenix-main-updated.jsx
@@ -58,6 +63,8 @@ jobs:
           cp /tmp/fenix-driver-workspace.jsx src/DriverWorkspace.jsx
           cp /tmp/fenix-driver-offline.js src/driver-offline.js
           cp /tmp/fenix-driver.css src/driver.css
+          cp /tmp/fenix-driver-performance-admin.jsx src/DriverPerformanceAdmin.jsx
+          cp /tmp/fenix-driver-performance-admin.css src/driver-performance-admin.css
           cp /tmp/fenix-photo-picker.jsx src/DriverPhotoPicker.jsx
           cp /tmp/fenix-photo-picker.css src/driver-photo-picker.css
           cp /tmp/fenix-driver-maintenance.jsx src/DriverMaintenance.jsx
@@ -66,6 +73,7 @@ jobs:
           cp /tmp/fenix-header-dark.svg public/fenix-header-dark.svg
           python scripts/transplant_team_panel.py
           python scripts/transplant_vehicle_ui.py
+          python scripts/transplant_driver_performance.py
           python -c "from pathlib import Path; p=Path('src/fenix-theme.css'); new=Path('/tmp/fenix-modern-theme.css').read_text(); p.write_text(p.read_text()+'\\n'+new[new.rfind('.fenix-vehicle-fuels{'):])"
           echo "Base Android estável sem OTA, com melhorias visuais, correção e busca em manutenção."
           if grep -q '@capgo/capacitor-updater' package.json; then
