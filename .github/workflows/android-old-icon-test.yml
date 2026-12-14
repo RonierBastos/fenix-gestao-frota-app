@@ -12,6 +12,7 @@ on:
       - 'src/driver-photo-picker.css'
       - 'src/fenix-theme.css'
       - 'scripts/transplant_vehicle_ui.py'
+      - 'src/main.jsx'
       - 'src/driver.css'
       - 'src/DriverMaintenance.jsx'
       - 'src/driver-maintenance.css'
