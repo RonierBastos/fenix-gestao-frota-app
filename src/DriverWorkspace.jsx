@@ -294,6 +294,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   if(pristine)return;
   const timer=setTimeout(()=>{
    storeDraft(session.user.id,'fuel',{form,receipt,odometerPhoto})
+    .then(()=>setMessage(previous=>previous.startsWith('Falha ao guardar rascunho neste aparelho:')?'':previous))
     .catch(err=>setMessage('Falha ao guardar rascunho neste aparelho: '+err.message));
   },700);
   return()=>clearTimeout(timer);
