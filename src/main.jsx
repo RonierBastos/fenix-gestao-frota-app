@@ -1555,8 +1555,8 @@ function App(){
           const diesel=fuelings.filter(f=>f.vehicle_id===vehicle.id&&f.fuel_type==='Diesel S10'
             &&f.odometer!=null&&Number.isFinite(Number(f.odometer)))
             .sort((a,b)=>new Date(fuelingTime(a))-new Date(fuelingTime(b)));
-          const full=diesel.filter(f=>['full','assumed_full'].includes(f.tank_fill_status)
-            ||(!f.tank_fill_status&&f.full_tank));
+          const full=diesel.filter(f=>f.tank_fill_status
+            ?f.tank_fill_status==='full':Boolean(f.full_tank));
           const anchors=full.length>=2?full:diesel;
           const arla=fuelings.filter(f=>f.vehicle_id===vehicle.id&&f.fuel_type==='Arla-32');
           for(let i=1;i<anchors.length;i++){
