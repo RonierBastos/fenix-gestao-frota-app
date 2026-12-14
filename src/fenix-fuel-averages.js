@@ -5,10 +5,10 @@ function tankStatus(record){
  if(['full','partial','unknown','assumed_full','assumed_partial'].includes(record?.tank_fill_status))return record.tank_fill_status;
  return record?.full_tank?'full':'partial';
 }
+// A exclusão de médias é exclusivamente manual e registrada pelo administrador.
+// O alerta de consumo fora do padrão é independente: nunca exclui automaticamente.
 function excludeFromAdjustedFuelAverage(plate,record,km,liters){
- const normalizedPlate=String(plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
- if(normalizedPlate!=='SQZ0G45')return false;
- return record?.exclude_from_adjusted_average===true||(km>0&&liters>0&&km/liters>15);
+ return record?.exclude_from_adjusted_average===true;
 }
 // ÚNICA regra de ciclos do painel administrativo: mesma referência para
 // cartões históricos, últimos abastecimentos, evolução mensal e histórico completo.
