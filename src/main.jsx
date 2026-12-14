@@ -2925,6 +2925,11 @@ function TeamPanel({client,admin,manager,vehicles,notify}){
  const [resetTarget,setResetTarget]=useState(null),[resetPassword,setResetPassword]=useState(''),[resetError,setResetError]=useState(''),[resetBusy,setResetBusy]=useState(false);
  const [teamEmails,setTeamEmails]=useState({}),[emailsError,setEmailsError]=useState('');
  const [teamVehicleIds,setTeamVehicleIds]=useState({}),[vehicleLinksLoaded,setVehicleLinksLoaded]=useState(false),[vehicleLinksError,setVehicleLinksError]=useState('');
+ // Autorização WhatsApp: somente administradores podem modificar; sem envio automático ativo.
+ const [teamWhatsappEnabled,setTeamWhatsappEnabled]=useState(false);
+ const [teamWhatsappLoading,setTeamWhatsappLoading]=useState(false);
+ const [teamWhatsappSaving,setTeamWhatsappSaving]=useState(false);
+ const [teamWhatsappError,setTeamWhatsappError]=useState('');
  const [historyOpen,setHistoryOpen]=useState(false),[historyPage,setHistoryPage]=useState(1),[historyCount,setHistoryCount]=useState(0),[historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[historyRevision,setHistoryRevision]=useState(0);
  const staffPages=Math.max(1,Math.ceil(people.length/20));
  const staffOnPage=people.slice((peoplePage-1)*20,peoplePage*20);
@@ -3008,12 +3013,28 @@ function TeamPanel({client,admin,manager,vehicles,notify}){
    }catch(err){setResetError(err?.message||'Falha ao redefinir senha.')}
    finally{setResetBusy(false)}
  }
- function openNew(){setEditId(null);setForm(empty());setTeamError('');setOpened(true)}
+ function openNew(){setEditId(null);setForm(empty());setTeamError('');setTeamWhatsappError('');setOpened(true)}
  function openEdit(p){
    if(admin&&!vehicleLinksLoaded){notify('A lista de veículos autorizados ainda não foi carregada. Atualize a página antes de editar.');return;}
    setEditId(p.id);
    setForm({...empty(),...p,vehicle_ids:teamVehicleIds[p.id]||[],permissions:{...empty().permissions,...p.permissions}});
-   setTeamError('');setOpened(true)
+   setTeamError('');setOpened(true);
+   setTeamWhatsappEnabled(false);setTeamWhatsappError('');setTeamWhatsappLoading(true);
+   client.from('fenix_notification_preferences')
+     .select('whatsapp_opt_in').eq('user_id',p.id).maybeSingle()
+     .then(({data,error})=>{
+       if(error)setTeamWhatsappError('Não foi possível consultar a autorização do WhatsApp: '+error.message);
+       else setTeamWhatsappEnabled(data?.whatsapp_opt_in===true);
+     }).catch(err=>setTeamWhatsappError(err.message)).finally(()=>setTeamWhatsappLoading(false));
+ }
+ async function saveTeamWhatsappSetting(checked){
+   if(!admin||!editId||teamWhatsappSaving||teamWhatsappLoading)return;
+   setTeamWhatsappSaving(true);setTeamWhatsappError('');
+   const {error}=await client.from('fenix_notification_preferences')
+     .upsert({user_id:editId,whatsapp_opt_in:checked,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+   if(error)setTeamWhatsappError('Falha ao salvar autorização do WhatsApp: '+error.message);
+   else setTeamWhatsappEnabled(checked);
+   setTeamWhatsappSaving(false);
  }
  async function save(e){
   e.preventDefault();
@@ -3160,6 +3181,16 @@ function TeamPanel({client,admin,manager,vehicles,notify}){
  </fieldset>}
  {editId&&<label><input type="checkbox" checked={!!form.active} onChange={e=>setForm(f=>({...f,active:e.target.checked}))}/> Conta ativa</label>}
  <fieldset style={{border:'1px solid #8886',borderRadius:10,padding:12}}><legend>Permissões individuais</legend>{Object.entries(flags).map(([k,v])=><label key={k} style={{display:'flex',gap:8,margin:10}}><input type="checkbox" checked={!!form.permissions[k]} onChange={e=>setForm(f=>({...f,permissions:{...f.permissions,[k]:e.target.checked}}))}/>{v}</label>)}</fieldset>
+ {editId&&form.role==='driver'&&<fieldset className="full" style={{border:'1px solid #8886',borderRadius:10,padding:12}}>
+   <legend>WhatsApp (somente administrador)</legend>
+   <label style={{display:'flex',alignItems:'center',gap:10}}>
+     <input type="checkbox" checked={teamWhatsappEnabled} disabled={teamWhatsappLoading||teamWhatsappSaving}
+       onChange={e=>saveTeamWhatsappSetting(e.target.checked)}/>
+     {teamWhatsappLoading?'Consultando autorização…':teamWhatsappSaving?'Salvando autorização…':'Autorizar alertas por WhatsApp para este motorista'}
+   </label>
+   <small className="muted">Esta autorização é controlada exclusivamente pelo administrador e salva automaticamente. O envio de mensagens ainda depende da integração oficial.</small>
+   {teamWhatsappError&&<small role="alert" style={{color:'#f97316'}}>{teamWhatsappError}</small>}
+ </fieldset>
  <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setOpened(false)}>Cancelar</button><button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar'}</button></div>
  </form></section></div>}</section>;
 }
