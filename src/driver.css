@@ -273,3 +273,5 @@
 .driver-average-period{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--fx-border);border-radius:13px;background:var(--fx-surface);color:var(--fx-ink);margin-bottom:17px}
 .driver-average-period>span{font-size:12px;font-weight:750;color:var(--fx-muted)}
 .driver-average-period select{min-width:114px;max-width:58%;border-radius:9px;border:1px solid var(--fx-border);background:var(--fx-bg);color:var(--fx-ink);font-size:12px;font-weight:800;padding:9px 10px}
+
+.driver-average-no-vehicles{display:block;padding:8px 2px;font-size:12px;line-height:1.5;color:var(--fx-muted)}
