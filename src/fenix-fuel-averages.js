@@ -27,9 +27,9 @@ export function calculateFleetFuelAverages(fuelings,vehicles){
         const confirmedFull=validRecords.filter(f=>tankStatus(f)==='full');
         const historicalFull=validRecords.filter(f=>['full','assumed_full'].includes(tankStatus(f)));
         const estimated=confirmedFull.length<2;
-        // Se não houver duas âncoras cheias (confirmadas ou históricas),
-        // preservamos o cálculo estimado entre os abastecimentos disponíveis.
-        const anchors=historicalFull.length>=2?historicalFull:validRecords;
+        // Sem duas âncoras confirmadas, conservamos a regra estimada anterior
+        // para não modificar o consumo dos outros caminhões.
+        const anchors=confirmedFull.length>=2?historicalFull:validRecords;
         let totalKm=0,totalQuantity=0,intervals=0,adjustedKm=0,adjustedQuantity=0,excludedIntervals=0;
         for(let i=1;i<anchors.length;i++){
           const previous=Number(anchors[i-1].odometer), current=Number(anchors[i].odometer);
@@ -50,8 +50,7 @@ export function calculateFleetFuelAverages(fuelings,vehicles){
       if(vehicle?.fuel==='Diesel S10'){
         const diesel=records.filter(f=>f.fuel_type==='Diesel S10'&&Number.isFinite(Number(f.odometer)));
         const verified=diesel.filter(f=>tankStatus(f)==='full');
-        const eligible=diesel.filter(f=>['full','assumed_full'].includes(tankStatus(f)));
-        const anchors=eligible.length>=2?eligible:diesel;
+        const anchors=verified.length>=2?verified:diesel;
         let totalKm=0,totalArlaLiters=0,intervals=0;
         for(let i=1;i<anchors.length;i++){
           const previous=Number(anchors[i-1].odometer), current=Number(anchors[i].odometer);
