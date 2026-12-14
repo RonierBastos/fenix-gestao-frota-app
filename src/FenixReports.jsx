@@ -286,10 +286,29 @@ export default function FenixReports({client,vehicles,allowed=true}){
      <div className="fenix-report-cost-row" key={label}><div><b>{label}</b><span>{money(value)} · {total?number(value/total*100,1):'0'}%</span></div>
       <div className="fenix-report-bar-track"><i className={color} style={{width:(total?value/total*100:0)+'%'}}/></div></div>)}</div>
    </section>
-   <section className="panel fenix-report-graph fenix-report-consumption"><h2>Consumo histórico por caminhão</h2><p className="muted">Mesmas médias exibidas em Abastecimentos, considerando o histórico completo de cada veículo. O filtro de datas continua valendo para despesas.</p>
-    <div className="fenix-report-cost-bars">{selected.map(r=>{const value=perTruckAverage(r),max=Math.max(1,...selected.map(x=>perTruckAverage(x)||0));
-     return <div className="fenix-report-cost-row" key={r.vehicle.id}><div><b>{r.vehicle.plate}</b><span>{value==null?'Sem dados':number(value,2)+' km/L'+(r.avg.average==null?' *':'')}</span></div>
-      <div className="fenix-report-bar-track"><i className="consumption" style={{width:((value||0)/max*100)+'%'}}/></div></div>})}</div>
+   <section className="panel fenix-report-graph fenix-report-consumption">
+    <div className="fenix-report-comparison-heading"><span className="fenix-report-comparison-icon consumption"><Fuel size={20}/></span><div><h2>Consumo histórico por caminhão</h2><p className="muted">Média geral em km/L, igual à de Abastecimentos. O caminhão selecionado acima é respeitado.</p></div></div>
+    <div className="fenix-report-comparison-list">{selected.map(r=>{
+     const value=perTruckAverage(r),max=Math.max(1,...selected.map(x=>perTruckAverage(x)||0));
+     return <div className="fenix-report-comparison-row" key={r.vehicle.id}>
+      <div className="fenix-report-comparison-label"><strong>{r.vehicle.plate}</strong><span>{value==null?'Sem média disponível':number(value,2)+' km/L'}</span></div>
+      <div className="fenix-report-comparison-track"><div className="fenix-report-comparison-fill is-consumption" style={{width:(value==null?0:value/max*100)+'%'}}/></div>
+     </div>
+    })}</div>
+    <small className="fenix-report-comparison-note">Média histórica do caminhão: não muda com o filtro de datas, somente com a seleção de veículo.</small>
+   </section>
+   <section className="panel fenix-report-graph fenix-report-maintenance-history">
+    <div className="fenix-report-comparison-heading"><span className="fenix-report-comparison-icon maintenance"><Wrench size={20}/></span><div><h2>Manutenção histórica por caminhão</h2><p className="muted">Gastos com peças e mão de obra no período e nos caminhões filtrados.</p></div></div>
+    <div className="fenix-report-comparison-list">{selected.map(r=>{
+     const amount=r.partCosts+r.labor;
+     const maximum=Math.max(1,...selected.map(x=>x.partCosts+x.labor));
+     return <div className="fenix-report-comparison-row" key={r.vehicle.id}>
+      <div className="fenix-report-comparison-label"><strong>{r.vehicle.plate}</strong><span>{money(amount)}</span></div>
+      <div className="fenix-report-comparison-track"><div className="fenix-report-comparison-fill is-maintenance" style={{width:(amount/maximum*100)+'%'}}/></div>
+      <div className="fenix-report-comparison-breakdown"><span>Peças: {money(r.partCosts)}</span><span>Mão de obra: {money(r.labor)}</span></div>
+     </div>
+    })}</div>
+    <small className="fenix-report-comparison-note">Total de manutenção no período: <strong>{money(parts+labor)}</strong>.</small>
    </section>
   </div>
   <details className="panel fenix-report-expense-history">
