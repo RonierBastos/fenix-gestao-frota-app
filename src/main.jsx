@@ -3190,7 +3190,7 @@ function TeamPanel({client,admin,manager,vehicles,notify}){
    </label>
    <small className="muted">Esta autorização é controlada exclusivamente pelo administrador e salva automaticamente. O envio de mensagens ainda depende da integração oficial.</small>
    {teamWhatsappError&&<small role="alert" style={{color:'#f97316'}}>{teamWhatsappError}</small>}
- </fieldset>
+ </fieldset>}
  <div className="modal-actions"><button type="button" className="secondary" onClick={()=>setOpened(false)}>Cancelar</button><button className="primary" disabled={busy}>{busy?'Salvando…':'Salvar'}</button></div>
  </form></section></div>}</section>;
 }
