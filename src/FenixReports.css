@@ -61,8 +61,24 @@
 .fenix-report-cost-row span{color:var(--fx-muted);white-space:nowrap}
 .fenix-report-bar-track{height:12px;border-radius:99px;background:var(--fx-border);overflow:hidden}
 .fenix-report-bar-track>i{display:block;height:100%;border-radius:99px;transition:width .3s ease}
-.fenix-report-consumption{grid-column:1/-1}
-.fenix-report-consumption .fenix-report-cost-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px 22px}
+.fenix-report-consumption,.fenix-report-maintenance-history{min-width:0}
+.fenix-report-comparison-heading{display:flex;align-items:flex-start;gap:11px;min-height:76px}
+.fenix-report-comparison-heading>div{flex:1;min-width:0}
+.fenix-report-comparison-icon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex-shrink:0}
+.fenix-report-comparison-icon.consumption{color:#188b75;background:rgba(36,167,135,.12)}
+.fenix-report-comparison-icon.maintenance{color:#dc3545;background:rgba(223,63,71,.12)}
+.fenix-report-comparison-list{display:grid;gap:17px;margin:15px 0}
+.fenix-report-comparison-row{min-width:0;display:grid;gap:8px}
+.fenix-report-comparison-label{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fenix-report-comparison-label strong{font-size:13px;color:var(--fx-ink)}
+.fenix-report-comparison-label span{font-size:14px;font-weight:800;color:var(--fx-ink)}
+.fenix-report-comparison-track{height:13px;background:var(--fx-border);border-radius:99px;overflow:hidden}
+.fenix-report-comparison-fill{height:100%;border-radius:99px;transition:width .25s ease}
+.fenix-report-comparison-fill.is-consumption{background:linear-gradient(90deg,#17a68a,#41c7a7)}
+.fenix-report-comparison-fill.is-maintenance{background:linear-gradient(90deg,#dc3545,#f36e6d)}
+.fenix-report-comparison-breakdown{display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--fx-muted);font-size:11px}
+.fenix-report-comparison-note{display:block;font-size:11px;line-height:1.5;color:var(--fx-muted);margin-top:15px}
+.fenix-report-comparison-note strong{color:var(--fx-ink)}
 @media(max-width:930px){.fenix-report-charts{grid-template-columns:1fr}}
 @media(max-width:500px){.fenix-report-graph{padding:14px}.fenix-report-column{flex:1 0 38px}.fenix-report-cost-row>div:first-child{font-size:11px}}
 @media print{.fenix-report-charts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.fenix-report-graph{padding:12px}.fenix-report-stacked,.fenix-report-bar-track{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
