@@ -23,7 +23,7 @@ export default function DriverPerformanceAdmin({client,admin,vehicles=[]}){
    setLoading(true);setError('');
    try{
     const [profilesResult,fuelingsResult]=await Promise.all([
-     client.from('profiles').select('id,full_name,role,active').eq('role','driver').order('full_name'),
+     client.from('profiles').select('id,full_name,role,active').eq('role','driver').eq('active',true).order('full_name'),
      client.from('fuelings').select('id,driver_id,vehicle_id,fueling_at,fuel_type').is('deleted_at',null)
     ]);
     if(profilesResult.error)throw profilesResult.error;
