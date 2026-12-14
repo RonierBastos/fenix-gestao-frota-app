@@ -183,6 +183,35 @@ export default function FenixReports({client,vehicles,allowed=true}){
   }
   return keys;
  },[allFuel,allArla,allMaintenance,period.start,period.end,mode]);
+
+ // Histórico de despesas agrupado por caminhão e mês, sempre sobre os registros
+ // já filtrados por data e por veículo. Não usa abastecimentos de fora do período.
+ const expenseHistoryByVehicle=useMemo(()=>selected.map(row=>{
+  const months=new Map();
+  const ensureMonth=key=>{
+   if(!months.has(key))months.set(key,{key,fuel:0,arla:0,parts:0,labor:0,total:0});
+   return months.get(key);
+  };
+  for(const fueling of row.regularFuel){
+   const key=localDay(fueling.fueling_at||fueling.created_at).slice(0,7);
+   ensureMonth(key).fuel+=numeric(fueling.total_amount);
+  }
+  for(const additive of row.additive){
+   const key=localDay(additive.fueling_at||additive.created_at).slice(0,7);
+   ensureMonth(key).arla+=numeric(additive.total_amount);
+  }
+  for(const service of row.services){
+   const key=String(service.performed_on||'').slice(0,7);
+   const item=ensureMonth(key);
+   item.parts+=(service.fenix_maintenance_record_items||[]).reduce((n,part)=>n+numeric(part.cost),0);
+   item.labor+=numeric(service.labor_cost);
+  }
+  const history=[...months.values()].map(month=>({
+   ...month,total:month.fuel+month.arla+month.parts+month.labor
+  })).sort((a,b)=>a.key.localeCompare(b.key));
+  return {vehicle:row.vehicle,history,total:history.reduce((n,month)=>n+month.total,0)};
+ }),[selected]);
+ const expenseHistoryMax=Math.max(1,...expenseHistoryByVehicle.map(row=>row.total));
  const chartMax=Math.max(1,...monthly.map(m=>m.fuel+m.arla+m.maintenance));
  const exportSummary=()=>downloadCsv('fenix-resumo-'+period.start+'-'+period.end+'.csv',[
   ['Placa','Modelo','Abastecimentos','Litros combustível','Combustível (R$)','ARLA (L)','ARLA (R$)','Manutenções','Peças (R$)','Mão de obra (R$)','Total (R$)','Consumo histórico km/L','Intervalos válidos'],
@@ -263,6 +292,37 @@ export default function FenixReports({client,vehicles,allowed=true}){
       <div className="fenix-report-bar-track"><i className="consumption" style={{width:((value||0)/max*100)+'%'}}/></div></div>})}</div>
    </section>
   </div>
+  <details className="panel fenix-report-expense-history">
+   <summary className="fenix-report-expense-heading">
+    <span><b>Despesa histórica por caminhão</b><small>Combustível, ARLA, peças e mão de obra, respeitando as datas e o caminhão selecionados acima.</small></span>
+    <span className="fenix-report-expense-hint">Abrir histórico</span>
+   </summary>
+   <div className="fenix-report-expense-content">
+    <p className="muted">Período: {dateLabel(period.start)} a {dateLabel(period.end)} · {vehicleId==='all'?'Toda a frota':selected[0]?.vehicle.plate||'Caminhão selecionado'}.</p>
+    {expenseHistoryByVehicle.every(row=>row.total===0)?
+     <p className="fenix-report-empty-expense">Nenhuma despesa registrada para os filtros selecionados.</p>:
+     <>
+      <div className="fenix-report-expense-comparison">
+       {expenseHistoryByVehicle.filter(row=>row.total>0).map(row=><div className="fenix-report-cost-row" key={row.vehicle.id}>
+        <div><b>{row.vehicle.plate}</b><span>{money(row.total)} · {total>0?number(row.total/total*100,1):'0'}% das despesas filtradas</span></div>
+        <div className="fenix-report-bar-track"><i className="fuel" style={{width:(row.total/expenseHistoryMax*100)+'%'}}/></div>
+       </div>)}
+      </div>
+      <div className="fenix-report-expense-vehicle-list">
+       {expenseHistoryByVehicle.filter(row=>row.history.length>0).map(row=><section className="fenix-report-expense-vehicle" key={row.vehicle.id}>
+        <div className="fenix-report-expense-vehicle-title"><strong><Truck size={17}/>{row.vehicle.plate}</strong><span>{money(row.total)} no período</span></div>
+        <div className="table-wrap"><table>
+         <thead><tr><th>MÊS</th><th>COMBUSTÍVEL</th><th>ARLA</th><th>PEÇAS</th><th>MÃO DE OBRA</th><th>TOTAL</th></tr></thead>
+         <tbody>{row.history.map(month=><tr key={month.key}>
+          <td>{new Date(month.key+'-01T12:00:00').toLocaleDateString('pt-BR',{month:'short',year:'numeric'})}</td>
+          <td>{money(month.fuel)}</td><td>{money(month.arla)}</td><td>{money(month.parts)}</td><td>{money(month.labor)}</td><td><b>{money(month.total)}</b></td>
+         </tr>)}</tbody>
+        </table></div>
+       </section>)}
+      </div>
+     </>}
+   </div>
+  </details>
   <div className="panel fenix-report-section">
    <div className="fenix-report-section-head"><div><h2>Resultado por caminhão</h2><p className="muted">Despesas no período selecionado e média histórica, igual à de Abastecimentos.</p></div>
     <button type="button" className="secondary" onClick={exportSummary}><Download size={16}/> Exportar CSV</button>
