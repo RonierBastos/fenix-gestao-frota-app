@@ -18,6 +18,60 @@ function nextDate(value,months){
  first.setDate(Math.min(d,new Date(first.getFullYear(),first.getMonth()+1,0).getDate()));
  return [first.getFullYear(),String(first.getMonth()+1).padStart(2,'0'),String(first.getDate()).padStart(2,'0')].join('-');
 }
+const normalizedSearch=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
+
+function MaintenanceItemPicker({items,value,onChange}){
+ const selected=items.find(item=>item.id===value);
+ const [query,setQuery]=useState(selected?.name||'');
+ const [opened,setOpened]=useState(false);
+ const [activeIndex,setActiveIndex]=useState(0);
+ const inputRef=useRef(null);
+ const dropdownId=useRef('maint-items-'+(globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)));
+ useEffect(()=>{setQuery(selected?.name||'')},[value,selected?.name]);
+ const activeItems=useMemo(()=>items.filter(item=>item.active||item.id===value),[items,value]);
+ const filtered=useMemo(()=>{
+  const terms=normalizedSearch(query).split(/\s+/).filter(Boolean);
+  return activeItems.filter(item=>terms.every(term=>normalizedSearch(item.name).includes(term)));
+ },[activeItems,query]);
+ const choose=item=>{
+  onChange(item.id);
+  setQuery(item.name);
+  setOpened(false);
+  setActiveIndex(0);
+  inputRef.current?.blur();
+ };
+ const onKeyDown=e=>{
+  if(e.key==='Escape'){setOpened(false);return}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();setOpened(true);
+   setActiveIndex(index=>Math.max(0,Math.min(filtered.length-1,index+(e.key==='ArrowDown'?1:-1))));
+  }
+  if(e.key==='Enter'&&opened&&filtered.length){
+   e.preventDefault();choose(filtered[Math.min(activeIndex,filtered.length-1)]);
+  }
+ };
+ return <div className="driver-maint-combobox">
+  <label htmlFor={dropdownId.current+'-input'}>Serviço *</label>
+  <input id={dropdownId.current+'-input'} ref={inputRef} type="search" role="combobox"
+   aria-autocomplete="list" aria-expanded={opened} aria-controls={dropdownId.current}
+   aria-activedescendant={opened&&filtered[activeIndex]?dropdownId.current+'-'+filtered[activeIndex].id:undefined}
+   autoComplete="off" placeholder="Digite para buscar o serviço…" required value={query}
+   onFocus={()=>{setOpened(true);setActiveIndex(0)}}
+   onBlur={()=>setTimeout(()=>setOpened(false),150)}
+   onChange={e=>{setQuery(e.target.value);setOpened(true);setActiveIndex(0);if(value)onChange('')}}
+   onKeyDown={onKeyDown}/>
+  {opened&&<div id={dropdownId.current} className="driver-maint-combobox-options" role="listbox">
+   {filtered.length===0?<div className="driver-maint-no-results">Nenhum item encontrado.</div>:
+    filtered.slice(0,40).map((item,index)=><button key={item.id} id={dropdownId.current+'-'+item.id}
+     type="button" role="option" aria-selected={item.id===value} className={index===activeIndex?'is-active':''}
+     onMouseDown={e=>e.preventDefault()} onClick={()=>choose(item)}>
+     {item.name}{item.id===value&&<Check size={16}/>}
+    </button>)}
+   {filtered.length>40&&<small>Mostrando 40 de {filtered.length} itens. Digite mais para refinar.</small>}
+  </div>}
+ </div>;
+}
+
 export default function DriverMaintenance({client,userId,vehicles,allowedVehicleIds}){
  const allowed=useMemo(()=>vehicles.filter(v=>allowedVehicleIds.includes(v.id)),[vehicles,allowedVehicleIds]);
  const [items,setItems]=useState([]),[rules,setRules]=useState([]);
@@ -136,8 +190,7 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
     const item=items.find(i=>i.id===line.item_id);
     return <div className="driver-maint-line" key={line.key}>
      <div className="driver-maint-head"><strong>Item {index+1}</strong>{form.items.length>1&&<button type="button" onClick={()=>setForm(f=>({...f,items:f.items.filter(i=>i.key!==line.key)}))}>Remover item</button>}</div>
-     <label>Serviço<select required value={line.item_id} onChange={e=>changeLine(line.key,'item_id',e.target.value)}>
-      <option value="">Selecione</option>{items.filter(i=>i.active).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
+     <MaintenanceItemPicker items={items} value={line.item_id} onChange={id=>changeLine(line.key,'item_id',id)}/>
      {item?.requires_side&&<label>Lado<select required value={line.side} onChange={e=>changeLine(line.key,'side',e.target.value)}>
       <option value="none">Selecione</option><option value="left">Esquerdo</option><option value="right">Direito</option><option value="both">Ambos</option></select></label>}
      <div className="driver-maint-two"><label>Próxima troca (km)<input required type="number" min="1" value={line.next_due_km} onChange={e=>changeLine(line.key,'next_due_km',e.target.value)}/></label>
