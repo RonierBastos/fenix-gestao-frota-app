@@ -491,6 +491,9 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     {tab==='account'&&<section className="driver-account">
       <div className="driver-account-avatar">{profilePhotoUrl?<img src={profilePhotoUrl} alt="Minha foto de perfil"/>:<UserRound size={30}/>}</div>
       <h2>{profile?.full_name||'Motorista'}</h2><p>Motorista · Fênix Auto Socorro</p>
+      {import.meta.env.VITE_FENIX_OTA_CHANNEL==='pilot'&&<small style={{display:'block',padding:'9px 11px',border:'1px solid var(--fx-border)',borderRadius:9,color:'var(--fx-orange)',fontWeight:750,fontSize:12}}>
+        ✅ Atualização automática aplicada · {import.meta.env.VITE_FENIX_OTA_VERSION||'piloto'}
+      </small>}
       <DriverPhotoPicker title={uploadingAvatar?'Enviando foto de perfil…':'Adicionar ou trocar foto'} disabled={uploadingAvatar}
        accept="image/jpeg,image/png,image/webp" onSelect={file=>uploadAvatar({target:{files:[file],value:''}})}/>
       {accountNotice&&<div className="driver-flash" role="status">{accountNotice}</div>}
