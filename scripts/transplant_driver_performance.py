@@ -1,4 +1,4 @@
-"""Transplanta somente o painel de médias por motorista e o destaque vermelho da Manutenção.
+"""Transplanta somente o painel administrativo de médias por motorista.
 Mantém a base do APK estável anterior ao OTA.
 """
 from pathlib import Path
@@ -18,9 +18,5 @@ assert '<DriverPerformanceAdmin client={supabase} admin={isFuelingAdmin} vehicle
 stable=stable.replace(old_marker,
 '    <DriverPerformanceAdmin client={supabase} admin={isFuelingAdmin} vehicles={vehicles}/>\n\n'+old_marker,1)
 
-old_nav="className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}"
-new_nav="className={`nav-item ${page===name?'selected':''} ${name==='Manutenção'?'fenix-nav-maintenance':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}"
-assert old_nav in stable and new_nav in modern
-stable=stable.replace(old_nav,new_nav,1)
 path.write_text(stable,encoding='utf-8')
-print('Médias por motorista e Manutenção vermelha integradas à base Android estável.')
+print('Médias por motorista integradas; menus e app do motorista preservados.')
