@@ -61,8 +61,8 @@ function tankStatus(record){
   if(['full','partial','unknown','assumed_full','assumed_partial'].includes(record?.tank_fill_status))return record.tank_fill_status;
   return record?.full_tank ? 'full' : 'partial';
 }
-// Regra operacional da Fênix: desconsiderar somente os intervalos do SQZ0G45 acima de 15 km/L.
-// Nunca excluir o abastecimento do histórico de valores e litros.
+// Apenas o administrador pode desconsiderar o intervalo da média.
+// Isso não retira combustível, valor ou quilometragem do histórico.
 function excludeFromAdjustedFuelAverage(plate,record,km,liters){
   return record?.exclude_from_adjusted_average===true;
 }
@@ -2100,7 +2100,7 @@ function App(){
   </div>
   <div className="fenix-analytics-grid">
     <article className="fenix-dash-panel fenix-line-panel">
-      <div className="fenix-panel-title"><div><h2>Consumo da Frota</h2><p>Consumo histórico estimado · apenas no SQZ0G45 os intervalos acima de 15 km/L não entram na média ajustada</p></div>
+      <div className="fenix-panel-title"><div><h2>Consumo da Frota</h2><p>Médias calculadas com os ciclos válidos · somente decisões administrativas desconsideram intervalos</p></div>
         <span className="fenix-panel-pill"><small>Média disponível</small><b>{latestMonthlyAverage===null?'—':`${latestMonthlyAverage.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} km/L`}</b></span>
       </div>
       {validMonthlyConsumption.length ? <div className="fenix-chart-container">
@@ -2629,7 +2629,7 @@ function App(){
          </form>;
        })}
      </div>
-     <p className="fenix-alert-footnote">Somente administradores podem alterar os limites. Os avisos são indicativos; tanque parcial, quilometragem ou abastecimento ausente podem distorcer o km/L. <strong>Alterar estes parâmetros não exclui abastecimentos nem muda a regra independente de média ajustada do SQZ0G45 (acima de 15 km/L).</strong></p>
+     <p className="fenix-alert-footnote">Somente administradores podem alterar os limites. Os avisos são indicativos; tanque parcial, quilometragem ou abastecimento ausente podem distorcer o km/L. <strong>Limites de alerta não excluem médias automaticamente. Apenas o administrador pode desconsiderar ou voltar a considerar o intervalo nos detalhes do abastecimento.</strong></p>
      </>}
    </div>
    <div className="panel">
