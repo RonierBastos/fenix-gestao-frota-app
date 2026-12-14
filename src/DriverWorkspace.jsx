@@ -350,7 +350,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   <div className="driver-app">
    <OfflineQueueStatus client={client} userId={session?.user?.id} onSent={reload}/>
    <header className="driver-header">
-    <div className="driver-header-mark" aria-label="Emblema Fênix"><img src={import.meta.env.BASE_URL+(theme==='dark'?'fenix-header-dark.svg':'fenix-header-light.svg')} alt="Emblema Fênix"/></div>
+    <div className={'driver-header-mark'+(theme==='dark'?' is-dark':'')} aria-label="Emblema Fênix"><img src={import.meta.env.BASE_URL+(theme==='dark'?'fenix-header-dark.svg':'fenix-header-light.svg')} alt="Emblema Fênix"/></div>
     <div className="driver-header-user"><span>Olá, {name} 👋</span><strong>Fênix Auto Socorro</strong></div>
     <button className="driver-header-theme" type="button" onClick={onToggleTheme} title={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}
       aria-label={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}>{theme==='dark'?<Sun size={20}/>:<Moon size={20}/>}</button>
