@@ -366,7 +366,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     {(tab==='history'||tab==='averages')&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
       <option value="all">Todos os meus veículos</option>{historyVehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
      </select><ChevronRight size={18}/></label>}
-    {message&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
+    {message&&tab==='history'&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
     {error&&<div className="driver-flash is-error">{error}</div>}
     {tab==='maintenance'&&canMaintain&&<DriverMaintenance client={client} userId={session?.user?.id} vehicles={vehicles} allowedVehicleIds={allowedVehicleIds}/>}
     {tab==='history'&&<>
