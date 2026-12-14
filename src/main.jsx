@@ -1881,6 +1881,8 @@ function App(){
    return {key, label:date.toLocaleDateString('pt-BR',{month:'short'}).replace('.',''),
      cost:fuelings.filter(f=>monthKey(new Date(fuelingTime(f)))===key).reduce((a,f)=>a+Number(f.total_amount||0),0)};
  });
+ // Calcular os intervalos antes de qualquer gráfico que dependa deles.
+ const fleetFuelIntervals=useMemo(()=>calculateFleetFuelIntervals(fuelings,vehicles),[fuelings,vehicles]);
  const dashboardMonthlyConsumption=useMemo(()=>{
    const byMonth=new Map();
    for(const cycle of fleetFuelIntervals){
@@ -1914,7 +1916,7 @@ function App(){
    return `${entry.color} ${start}% ${colorProgress}%`;
  }).join(',')})`:'conic-gradient(#8c939e 0% 100%)';
  // Todas as telas administrativas usam os MESMOS ciclos e regras de exclusão.
- const fleetFuelIntervals=useMemo(()=>calculateFleetFuelIntervals(fuelings,vehicles),[fuelings,vehicles]);
+
  const historyAverageByFueling=useMemo(()=>{
   const result=new Map();
   for(const cycle of fleetFuelIntervals){
