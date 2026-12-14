@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/android-old-icon-test.yml'
       - 'scripts/generate_android_branding.py'
+      - 'src/main.jsx'
+      - 'src/DriverWorkspace.jsx'
+      - 'src/driver.css'
+      - 'public/fenix-header-light.svg'
+      - 'public/fenix-header-dark.svg'
   workflow_dispatch:
 
 permissions:
