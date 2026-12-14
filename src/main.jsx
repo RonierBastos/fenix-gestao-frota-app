@@ -64,9 +64,7 @@ function tankStatus(record){
 // Regra operacional da Fênix: desconsiderar somente os intervalos do SQZ0G45 acima de 15 km/L.
 // Nunca excluir o abastecimento do histórico de valores e litros.
 function excludeFromAdjustedFuelAverage(plate,record,km,liters){
-  const normalizedPlate=String(plate||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(normalizedPlate!=='SQZ0G45')return false;
-  return record?.exclude_from_adjusted_average===true || (km>0 && liters>0 && km/liters>15);
+  return record?.exclude_from_adjusted_average===true;
 }
 function tankStatusLabel(record){
   const status=tankStatus(record);
@@ -132,7 +130,7 @@ function FuelingAverageBadge({record,metric}){
   const unit=metric.unit;
   // Os limites configurados são em km/L; não aplicá-los a GNV (km/m³).
   const assessment=metric.excluded
-    ?{level:'critical',label:'Intervalo suspeito — fora da média ajustada'}
+    ?{level:'neutral',label:'Média desconsiderada manualmente pelo administrador'}
     :unit==='km/m³'
       ?{level:'neutral',label:'Sem limite GNV'}
       :classifyFuelingAverage(metric.average,metric.min,metric.max);
@@ -141,11 +139,11 @@ function FuelingAverageBadge({record,metric}){
       ?'. Os limites atuais são em km/L e não se aplicam ao GNV.'
       :'. Faixa configurada para este veículo: '+metric.min.toFixed(2)+' a '+metric.max.toFixed(2)+' '+unit)+
     (metric.estimated?'. Estimativa: sem dois tanques cheios confirmados.':'')+
-    (metric.excluded?'. Este intervalo está fora da média ajustada, mas seu valor aparente continua visível.':'')+
+    (metric.excluded?'. Desconsiderada por decisão administrativa: KM, litros e valores continuam contabilizados.':'')+
     '. Um abastecimento parcial pode distorcer o consumo aparente.';
   return <span className={'fenix-fuelings-avg-badge is-'+assessment.level} title={tooltip}
     aria-label={tooltip}>
-    <strong>{Number(metric.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} {unit}{metric.excluded?' ⚠':''}</strong>
+    <strong>{Number(metric.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} {unit}{metric.excluded?' · Desconsiderada':''}</strong>
   </span>;
 }
 function formatKmL(value){return Number(value).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km/L';}
@@ -947,6 +945,7 @@ function App(){
   const fuelingLoadSerialRef=useRef(0);
   const [selectedAlertFueling,setSelectedAlertFueling]=useState(null);
   const [editingFueling,setEditingFueling]=useState(null);
+  const [fuelingAverageSavingId,setFuelingAverageSavingId]=useState(null);
   const [editFuelingForm,setEditFuelingForm]=useState(null);
   const [replacementReceipt,setReplacementReceipt]=useState(null);
   const [replacementOdometer,setReplacementOdometer]=useState(null);
@@ -1758,6 +1757,32 @@ function App(){
       return {...previous,unit_price:price,total_amount:total===null?previous.total_amount:total};
     });
   }
+  async function toggleFuelingAverage(record){
+    if(!isFuelingAdmin||!supabase||!record||fuelingAverageSavingId)return;
+    if(record.fuel_type==='Arla-32'){
+      notify('ARLA-32 não tem média de abastecimento em km/L para desconsiderar.');return;
+    }
+    const exclude=record.exclude_from_adjusted_average!==true;
+    const confirmMessage=exclude
+      ?'Desconsiderar somente a média deste abastecimento nas médias do caminhão e do motorista? Os litros, valores e a quilometragem continuam intactos.'
+      :'Voltar a considerar a média deste abastecimento nos cálculos do caminhão e do motorista?';
+    if(!window.confirm(confirmMessage))return;
+    setFuelingAverageSavingId(String(record.id));
+    try{
+      const {error}=await supabase.rpc('fenix_admin_set_fueling_average_exclusion',{
+        p_fueling_id:record.id,p_excluded:exclude,p_reason:null
+      });
+      if(error)throw error;
+      // Reflete imediatamente a decisão nas consultas administrativas; em seguida
+      // reconcilia com o banco, sem mexer nos valores ou registros financeiros.
+      setFuelings(old=>old.map(f=>String(f.id)===String(record.id)
+        ?{...f,exclude_from_adjusted_average:exclude}:f));
+      await loadFuelings();
+      notify(exclude?'Média desconsiderada. Litros, valores e KM preservados.':'Média novamente considerada.');
+    }catch(err){
+      notify('Não foi possível alterar o uso da média: '+(err?.message||'falha desconhecida'));
+    }finally{setFuelingAverageSavingId(null)}
+  }
   async function saveEditedFueling(e){
     e.preventDefault();
     if(!mayEditFueling(editingFueling)||!session||!editingFueling||!editFuelingForm){notify('Sem permissão para editar abastecimentos.');return;}
@@ -2304,7 +2329,7 @@ function App(){
       <p className="fenix-fuelings-method-note">
         <AlertTriangle size={16}/>
         <span>{historyDriverFilter==='Todos'
-          ?<>Os registros antigos de combustível estão classificados como tanque cheio. Apenas no <b>SQZ0G45</b>, intervalos acima de <b>15 km/L</b> ficam fora da média ajustada. Nenhum registro é removido dos custos ou do histórico.</>
+          ?<>As médias só desconsideram intervalos marcados manualmente pelo administrador. Valores fora dos limites configurados permanecem visíveis como alertas, sem exclusão automática. Litros, valores e KM permanecem no histórico.</>
           :<>As médias individuais vêm do mesmo cálculo do aplicativo do motorista. Os filtros de mês e ano consideram meses completos; intervalos personalizados podem incluir o mês inteiro.</>}</span>
       </p>
     </section>
@@ -2476,6 +2501,12 @@ function App(){
                 <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling({id:String(f.id),kind:'history'})}>
                   <FileText size={14}/> Detalhes
                 </button>
+                {isFuelingAdmin&&f.fuel_type!=='Arla-32'&&<button type="button"
+                  className="secondary" disabled={fuelingAverageSavingId!==null}
+                  onClick={()=>toggleFuelingAverage(f)}
+                  title={f.exclude_from_adjusted_average?'Retomar média no cálculo, sem alterar valores':'Desconsiderar apenas a média em todas as consultas'}>
+                  {fuelingAverageSavingId===String(f.id)?'Salvando…':f.exclude_from_adjusted_average?'Considerar média':'Desconsiderar média'}
+                </button>}
                 {mayEditFueling(f)&&<>
                   <button type="button" className="secondary" onClick={()=>openEditFueling(f)}
                     aria-label={`Editar abastecimento de ${f.vehicles?.plate||'veículo'}`}><Pencil size={14}/> Editar</button>
@@ -2804,6 +2835,8 @@ function App(){
          <div><small>Valor total</small><strong>{Number(detailFueling.total_amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong></div>
          <div><small>Posto</small><strong>{detailFueling.station||'Não informado'}</strong></div>
          <div><small>Estado do tanque</small><strong>{tankStatusLabel(detailFueling)}</strong></div>
+         <div><small>Uso da média</small><strong>{detailFueling.fuel_type==='Arla-32'?'Não aplicável (ARLA)':
+           detailFueling.exclude_from_adjusted_average?'Desconsiderada por decisão administrativa':'Considerada no cálculo'}</strong></div>
          <div><small>Registro efetuado</small><strong>{new Date(detailFueling.created_at).toLocaleString('pt-BR')}</strong></div>
        </div>
        {detailFueling.notes&&<div className="fenix-fueling-detail-notes">
@@ -2832,6 +2865,12 @@ function App(){
        <div className="fenix-fueling-detail-footer">
          <small>Conferir o registro não o marca automaticamente como lido nem altera as médias.</small>
          <div className="fenix-fueling-detail-footer-actions">
+           {isFuelingAdmin&&detailFueling.fuel_type!=='Arla-32'&&<button type="button"
+             className="secondary" disabled={fuelingAverageSavingId!==null}
+             onClick={()=>toggleFuelingAverage(detailFueling)}>
+             {fuelingAverageSavingId===String(detailFueling.id)?'Salvando…':
+               detailFueling.exclude_from_adjusted_average?'Voltar a considerar média':'Desconsiderar média'}
+           </button>}
            <button type="button" className="secondary" onClick={()=>setSelectedAlertFueling(null)}>Fechar</button>
            {mayEditFueling(detailFueling)&&<button type="button" className="primary"
              onClick={()=>openEditFueling(detailFueling)}><Pencil size={17}/> Corrigir / Editar abastecimento</button>}
