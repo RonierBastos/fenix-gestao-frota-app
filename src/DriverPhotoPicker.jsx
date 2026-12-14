@@ -3,7 +3,7 @@ import {Camera,Image as ImageIcon,CheckCircle2,Maximize2,X,Trash2} from 'lucide-
 import './driver-photo-picker.css';
 
 // A prévia confirma a seleção local; a sincronização com o servidor é separada.
-export default function DriverPhotoPicker({title,value,onSelect,onRemove,disabled=false,multiple=false,accept='image/*',cameraOnly=false}){
+export default function DriverPhotoPicker({title,value,onSelect,onRemove,disabled=false,multiple=false,accept='image/*',cameraOnly=false,compactPreview=false}){
  const cameraRef=useRef(null),galleryRef=useRef(null);
  const [previewUrl,setPreviewUrl]=useState(''),[enlarged,setEnlarged]=useState(false);
  const [preparing,setPreparing]=useState(false),[photoError,setPhotoError]=useState('');
@@ -60,8 +60,11 @@ export default function DriverPhotoPicker({title,value,onSelect,onRemove,disable
    setPreparing(false);
   }
  };
- return <div className="fenix-photo-choice">
+ return <div className={"fenix-photo-choice"+(compactPreview?" is-compact":"")}>
   <strong>{title}</strong>
+  {compactPreview&&photo&&previewUrl&&<div className="fenix-photo-attached" role="status">
+    <CheckCircle2 size={14}/> Foto anexada
+   </div>}
   <div className={'fenix-photo-actions'+(cameraOnly?' camera-only':'')}>
    <button type="button" disabled={disabled||preparing} onClick={()=>cameraRef.current?.click()}><Camera size={17}/> Tirar foto</button>
    {!cameraOnly&&<button type="button" disabled={disabled||preparing} onClick={()=>galleryRef.current?.click()}><ImageIcon size={17}/> Escolher da galeria</button>}
@@ -70,16 +73,27 @@ export default function DriverPhotoPicker({title,value,onSelect,onRemove,disable
   {photoError&&<small role="alert" style={{color:'#d55b54'}}>{photoError}</small>}
   <input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={choose} disabled={disabled} tabIndex={-1} aria-label={'Usar câmera: '+title}/>
   {!cameraOnly&&<input ref={galleryRef} type="file" accept={accept} multiple={multiple} onChange={choose} disabled={disabled} tabIndex={-1} aria-label={'Escolher arquivo: '+title}/>}
-  {photo&&previewUrl&&<div className="fenix-photo-preview">
-   <button type="button" className="fenix-photo-thumbnail" onClick={()=>setEnlarged(true)} aria-label={'Ampliar foto de '+title}>
-    <img src={previewUrl} alt={'Foto selecionada: '+title}/><Maximize2 size={17}/>
-   </button>
-   <div className="fenix-photo-preview-meta">
-    <span><CheckCircle2 size={15}/> Foto anexada</span>
-    <small>Pronta para salvar neste aparelho. O envio será confirmado após a sincronização.</small>
-    {typeof onRemove==='function'&&<button type="button" onClick={onRemove} disabled={disabled}><Trash2 size={14}/> Remover foto</button>}
-   </div>
-  </div>}
+  {photo&&previewUrl&&(compactPreview?
+   <div className="fenix-photo-preview is-compact-preview">
+    <button type="button" className="fenix-photo-thumbnail" onClick={()=>setEnlarged(true)}
+      aria-label={'Ampliar foto de '+title}>
+     <img src={previewUrl} alt={'Foto selecionada: '+title}/><Maximize2 size={17}/>
+    </button>
+    {typeof onRemove==='function'&&<button type="button" className="fenix-photo-remove-icon"
+      disabled={disabled} onClick={onRemove} title={'Remover foto de '+title} aria-label={'Remover foto de '+title}>
+     <Trash2 size={17}/>
+    </button>}
+   </div>:
+   <div className="fenix-photo-preview">
+    <button type="button" className="fenix-photo-thumbnail" onClick={()=>setEnlarged(true)} aria-label={'Ampliar foto de '+title}>
+     <img src={previewUrl} alt={'Foto selecionada: '+title}/><Maximize2 size={17}/>
+    </button>
+    <div className="fenix-photo-preview-meta">
+     <span><CheckCircle2 size={15}/> Foto anexada</span>
+     <small>Pronta para salvar neste aparelho. O envio será confirmado após a sincronização.</small>
+     {typeof onRemove==='function'&&<button type="button" onClick={onRemove} disabled={disabled}><Trash2 size={14}/> Remover foto</button>}
+    </div>
+   </div>)}
   {value&&!photo&&<small>{typeof value==='string'?value:Array.isArray(value)?value.map(f=>f.name).join(', '):value.name}</small>}
   {enlarged&&previewUrl&&<div className="fenix-photo-overlay" role="dialog" aria-modal="true" aria-label={'Visualizar foto de '+title}
      onClick={()=>setEnlarged(false)}>
