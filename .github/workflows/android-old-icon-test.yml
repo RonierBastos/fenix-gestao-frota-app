@@ -73,7 +73,8 @@ jobs:
           cp /tmp/fenix-header-dark.svg public/fenix-header-dark.svg
           python scripts/transplant_team_panel.py
           python scripts/transplant_vehicle_ui.py
-          python scripts/transplant_driver_performance.py
+          # O painel separado de médias por motorista foi removido do produto.
+          # Não transplantar essa seção obsoleta para o APK estável.
           python -c "from pathlib import Path; p=Path('src/fenix-theme.css'); new=Path('/tmp/fenix-modern-theme.css').read_text(); p.write_text(p.read_text()+'\\n'+new[new.rfind('.fenix-vehicle-fuels{'):])"
           echo "Base Android estável sem OTA, com melhorias visuais, correção e busca em manutenção."
           if grep -q '@capgo/capacitor-updater' package.json; then
