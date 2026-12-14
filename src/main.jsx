@@ -1518,14 +1518,15 @@ function App(){
   // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
   const consumptionSummary=useMemo(()=>{
     // Sem motorista selecionado, manter exatamente as médias históricas da frota.
-    if(historyDriverFilter==='Todos'||historyDriverFilter==='NaoIdentificado'){
+    if(historyDriverFilter==='Todos'){
       return calculateFleetFuelAverages(fuelings,vehicles)
         .filter(r=>historyVehicleFilter==='Todos'||r.vehicleId===historyVehicleFilter);
     }
-    if(!historyDriverMetrics)return [];
+    if(historyDriverFilter==='NaoIdentificado'||!historyDriverMetrics)return [];
     const periodStart=historyStartDate||'0000-01-01';
     const periodEnd=historyEndDate||'9999-12-31';
-    const rows=[...(historyDriverMetrics.monthly||[]),...(historyDriverMetrics.arla||[])];
+    const rows=[...(historyDriverMetrics.monthly||[]),
+      ...(historyDriverMetrics.arla||[]).map(row=>({...row,fuel_type:'Arla-32'}))];
     const grouped=new Map();
     for(const row of rows){
       if(!row.month||row.month+'-31'<periodStart||row.month+'-01'>periodEnd)continue;
@@ -1545,7 +1546,9 @@ function App(){
       grouped.set(key,current);
     }
     return [...grouped.values()].map(row=>({
-      ...row,average:row.liters>0?row.km/row.liters:row.lastAverage??null
+      ...row,average:row.liters>0
+        ?row.kind==='arla'?row.liters/row.km*100:row.km/row.liters
+        :row.lastAverage??null
     })).filter(row=>row.average!==null&&Number.isFinite(row.average));
   },[fuelings,vehicles,historyVehicleFilter,historyFuelFilter,historyDriverFilter,
      historyDriverMetrics,historyStartDate,historyEndDate]);
