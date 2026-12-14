@@ -150,14 +150,22 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const historyVehicleIds=useMemo(()=>new Set(fuelings.map(f=>f.vehicle_id)),[fuelings]);
  const historyVehicles=useMemo(()=>vehicles.filter(v=>historyVehicleIds.has(v.id)),[vehicles,historyVehicleIds]);
  useEffect(()=>{
-   if(!historyVehicles.length){if(chartVehicleId)setChartVehicleId('');return;}
-   if(!historyVehicles.some(v=>v.id===chartVehicleId))setChartVehicleId(historyVehicles[0].id);
- },[historyVehicles,chartVehicleId]);
- useEffect(()=>{
    if(vehicleId!=='all'&&!historyVehicles.some(v=>v.id===vehicleId))setVehicleId('all');
  },[vehicleId,historyVehicles]);
  const today=new Date();
  const currentMonth=brazilMonthKey(today);
+ // A aba Mês Atual só lista veículos que o próprio motorista abasteceu neste mês.
+ // A consulta anual mantém todos os veículos do histórico.
+ const currentMonthVehicleIds=useMemo(()=>new Set(fuelings.filter(f=>brazilMonthKey(recordTime(f))===currentMonth).map(f=>f.vehicle_id)),[fuelings,currentMonth]);
+ const currentMonthVehicles=useMemo(()=>historyVehicles.filter(v=>currentMonthVehicleIds.has(v.id)),[historyVehicles,currentMonthVehicleIds]);
+ const averageVehicles=averagesView==='monthly'?currentMonthVehicles:historyVehicles;
+ useEffect(()=>{
+   if(!averageVehicles.length){
+     if(chartVehicleId)setChartVehicleId('');
+     return;
+   }
+   if(!averageVehicles.some(v=>v.id===chartVehicleId))setChartVehicleId(averageVehicles[0].id);
+ },[averageVehicles,chartVehicleId]);
  const shown=useMemo(()=>fuelings.filter(f=>(vehicleId==='all'||f.vehicle_id===vehicleId)&&brazilMonthKey(recordTime(f))===currentMonth),[fuelings,vehicleId,currentMonth]);
  const metricByRecord=useMemo(()=>new Map((metrics.per_record||[]).map(m=>[String(m.id),m])),[metrics]);
  const chartVehicle=historyVehicles.find(v=>v.id===chartVehicleId);
@@ -411,25 +419,26 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     </>}
     {tab==='averages'&&<section className="driver-metrics">
       <div className="driver-average-view-switch" role="group" aria-label="Escolher período das médias">
+        <button type="button" className={averagesView==='monthly'?'selected':''} aria-pressed={averagesView==='monthly'} onClick={()=>setAveragesView('monthly')}>
+          <CalendarDays size={19}/> Mês Atual
+        </button>
         <button type="button" className={averagesView==='annual'?'selected':''} aria-pressed={averagesView==='annual'} onClick={()=>setAveragesView('annual')}>
           <BarChart3 size={19}/> Médias anuais
-        </button>
-        <button type="button" className={averagesView==='monthly'?'selected':''} aria-pressed={averagesView==='monthly'} onClick={()=>setAveragesView('monthly')}>
-          <CalendarDays size={19}/> Médias mensais
         </button>
       </div>
       <div className="driver-average-selection">
         <span>Selecionar caminhão</span>
         <div className="driver-year-vehicle-picker" role="group" aria-label="Escolher caminhão para as médias">
-         {historyVehicles.map(v=><button type="button" key={v.id} aria-pressed={chartVehicleId===v.id}
+         {averageVehicles.map(v=><button type="button" key={v.id} aria-pressed={chartVehicleId===v.id}
            className={chartVehicleId===v.id?'selected':''} onClick={()=>setChartVehicleId(v.id)}>{v.plate}</button>)}
+         {averageVehicles.length===0&&<span className="driver-average-no-vehicles">Nenhum caminhão abastecido {averagesView==='monthly'?'neste mês':'no histórico'}.</span>}
         </div>
       </div>
       {averagesView==='annual'&&<label className="driver-average-period">
         <span>Ano de referência</span>
         <select value={averagesYear} onChange={e=>setAveragesYear(e.target.value)}>{availableYears.map(y=><option key={y} value={y}>{y}</option>)}</select>
       </label>}
-      {averagesView==='annual'?
+      {averageVehicles.length===0?null:averagesView==='annual'?
        <div className="driver-year-card">
         <div className="driver-year-heading"><div><span>EVOLUÇÃO DE CONSUMO</span><h2>Minha média anual · {averagesYear}</h2></div><BarChart3 size={25}/></div>
         <p className="driver-year-vehicle-name">{chartVehicle?chartVehicle.model+' · '+chartVehicle.fuel:'Nenhum caminhão com histórico'}</p>
