@@ -5,7 +5,7 @@ import { LayoutDashboard, Truck, Users, Wrench, Fuel, FileText, Bell, Plus, Sear
 import './styles.css';
 import './fenix-theme.css';
 import DriverWorkspace from './DriverWorkspace.jsx';
-import {calculateFleetFuelAverages} from './fenix-fuel-averages.js';
+import {calculateFleetFuelAverages,calculateFleetFuelIntervals} from './fenix-fuel-averages.js';
 import FenixReports from './FenixReports.jsx';
 import { Capacitor } from '@capacitor/core';
 import { startNativeUpdates } from './native-updates.js';
@@ -131,15 +131,17 @@ function FuelingAverageBadge({record,metric}){
     </span>;
   const unit=metric.unit;
   // Os limites configurados são em km/L; não aplicá-los a GNV (km/m³).
-  const assessment=unit==='km/m³'
-    ?{level:'neutral',label:'Sem limite GNV'}
-    :classifyFuelingAverage(metric.average,metric.min,metric.max);
+  const assessment=metric.excluded
+    ?{level:'critical',label:'Intervalo suspeito — fora da média ajustada'}
+    :unit==='km/m³'
+      ?{level:'neutral',label:'Sem limite GNV'}
+      :classifyFuelingAverage(metric.average,metric.min,metric.max);
   const tooltip=assessment.label+': '+formatKmL(metric.average).replace('km/L',unit)+
     (unit==='km/m³'
       ?'. Os limites atuais são em km/L e não se aplicam ao GNV.'
       :'. Faixa configurada para este veículo: '+metric.min.toFixed(2)+' a '+metric.max.toFixed(2)+' '+unit)+
     (metric.estimated?'. Estimativa: sem dois tanques cheios confirmados.':'')+
-    (metric.excluded?'. Intervalo suspeito não considerado na média ajustada.':'')+
+    (metric.excluded?'. Este intervalo está fora da média ajustada, mas seu valor aparente continua visível.':'')+
     '. Um abastecimento parcial pode distorcer o consumo aparente.';
   return <span className={'fenix-fuelings-avg-badge is-'+assessment.level} title={tooltip}
     aria-label={tooltip}>
@@ -1880,33 +1882,20 @@ function App(){
      cost:fuelings.filter(f=>monthKey(new Date(fuelingTime(f)))===key).reduce((a,f)=>a+Number(f.total_amount||0),0)};
  });
  const dashboardMonthlyConsumption=useMemo(()=>{
-   const types=['Diesel S500','Diesel S10','Gasolina','Etanol'];
-   const byMonth={};
-   const keys=[...new Set(fuelings.map(f=>`${f.vehicle_id}|${f.fuel_type}`))];
-   for(const key of keys){
-     const [vehicleId,fuelType]=key.split('|');
-     if(!types.includes(fuelType))continue;
-     const records=fuelings.filter(f=>f.vehicle_id===vehicleId&&f.fuel_type===fuelType)
-       .slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer));
-     const confirmedFull=records.filter(f=>tankStatus(f)==='full'&&Number.isFinite(Number(f.odometer)));
-     const full=confirmedFull.length>=2?confirmedFull:records.filter(f=>Number.isFinite(Number(f.odometer)));
-     for(let i=1;i<full.length;i++){
-       const previous=Number(full[i-1].odometer),current=Number(full[i].odometer);
-       const distance=current-previous;
-       if(distance<=0)continue;
-       const quantity=records.filter(f=>Number(f.odometer)>previous&&Number(f.odometer)<=current)
-         .reduce((sum,f)=>sum+Number(f.liters||0),0);
-       if(quantity<=0)continue;
-       // Um intervalo sinalizado é excluído somente da média do gráfico, nunca do financeiro.
-       if(excludeFromAdjustedFuelAverage(vehicles.find(v=>v.id===vehicleId)?.plate||records[0]?.vehicles?.plate,full[i],distance,quantity))continue;
-       const month=monthKey(new Date(fuelingTime(full[i])));
-       if(!byMonth[month])byMonth[month]={distance:0,quantity:0};
-       byMonth[month].distance+=distance;
-       byMonth[month].quantity+=quantity;
-     }
+   const byMonth=new Map();
+   for(const cycle of fleetFuelIntervals){
+     if(cycle.excluded||cycle.fuelType==='GNV')continue;
+     const month=monthKey(new Date(cycle.date));
+     const aggregate=byMonth.get(month)||{distance:0,liters:0};
+     aggregate.distance+=cycle.distance;
+     aggregate.liters+=cycle.liters;
+     byMonth.set(month,aggregate);
    }
-   return monthlySummary.map(m=>({key:m.key,label:m.label,average:byMonth[m.key]?.quantity>0 ? byMonth[m.key].distance/byMonth[m.key].quantity : null}));
- },[fuelings,vehicles]);
+   return monthlySummary.map(m=>{
+     const totals=byMonth.get(m.key);
+     return {key:m.key,label:m.label,average:totals?.liters>0?totals.distance/totals.liters:null};
+   });
+ },[fleetFuelIntervals,monthlySummary.map(m=>m.key).join('|')]);
  const validMonthlyConsumption=dashboardMonthlyConsumption.map((m,i)=>({...m,index:i})).filter(m=>m.average!==null);
  const chartTop=Math.max(1,...validMonthlyConsumption.map(m=>m.average));
  const consumptionPoints=validMonthlyConsumption.map(m=>`${28+m.index*108},${182-148*(m.average/chartTop)}`).join(' ');
@@ -1924,69 +1913,24 @@ function App(){
    const start=colorProgress; colorProgress+=entry.count/totalFuelEntries*100;
    return `${entry.color} ${start}% ${colorProgress}%`;
  }).join(',')})`:'conic-gradient(#8c939e 0% 100%)';
- const recentEfficiency=useMemo(()=>{
-   const values=new Map();
-   for(const f of fuelings){
-     if(!['Diesel S10','Diesel S500','Gasolina','Etanol','GNV'].includes(f.fuel_type))continue;
-     const matching=fuelings.filter(x=>x.vehicle_id===f.vehicle_id&&x.fuel_type===f.fuel_type)
-       .slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer));
-     const confirmed=matching.filter(x=>tankStatus(x)==='full'&&Number.isFinite(Number(x.odometer)));
-     const anchors=confirmed.length>=2 ? confirmed : matching.filter(x=>Number.isFinite(Number(x.odometer)));
-     for(let i=1;i<anchors.length;i++){
-       const prev=Number(anchors[i-1].odometer),curr=Number(anchors[i].odometer);
-       if(curr<=prev)continue;
-       const liters=matching.filter(x=>Number(x.odometer)>prev&&Number(x.odometer)<=curr)
-         .reduce((sum,x)=>sum+Number(x.liters||0),0);
-       if(liters>0&&!excludeFromAdjustedFuelAverage(vehicles.find(v=>v.id===f.vehicle_id)?.plate||f.vehicles?.plate,anchors[i],curr-prev,liters))values.set(anchors[i].id,{average:(curr-prev)/liters,unit:anchors[i].fuel_type==='GNV'?'km/m³':'km/L'});
-     }
-   }
-   return values;
- },[fuelings,vehicles]);
-
-  // Média por abastecimento: mesmos ciclos do Painel (KM entre dois pontos de
-  // referência e soma de todos os volumes nesse intervalo, inclusive parciais).
-  // Os valores suspeitos excluídos da média ajustada continuam visíveis aqui,
-  // sinalizados em vermelho. Isto não altera os cálculos financeiros nem alertas.
-  const historyAverageByFueling=useMemo(()=>{
-    const result=new Map();
-    const groups=new Map();
-    const types=new Set(['Diesel S10','Diesel S500','Gasolina','Etanol','GNV']);
-    for(const f of fuelings){
-      if(!types.has(f.fuel_type)||!Number.isFinite(Number(f.odometer))||
-        !Number.isFinite(Number(f.liters)))continue;
-      const key=String(f.vehicle_id)+'|'+f.fuel_type;
-      if(!groups.has(key))groups.set(key,[]);
-      groups.get(key).push(f);
-    }
-    for(const records of groups.values()){
-      const sorted=records.slice().sort((a,b)=>Number(a.odometer)-Number(b.odometer));
-      const confirmed=sorted.filter(f=>tankStatus(f)==='full');
-      const anchors=confirmed.length>=2?confirmed:sorted;
-      const estimated=confirmed.length<2;
-      const vehicle=vehicles.find(v=>v.id===sorted[0].vehicle_id);
-      const stored=alertSettings.find(x=>x.vehicle_id===sorted[0].vehicle_id);
-      const defaults=alertDefaults(vehicle?.plate||sorted[0].vehicles?.plate);
-      const min=Number(stored?.min_km_l??defaults.min);
-      const max=Number(stored?.max_km_l??defaults.max);
-      for(let i=1;i<anchors.length;i++){
-        const previous=Number(anchors[i-1].odometer),current=Number(anchors[i].odometer);
-        if(current<=previous)continue;
-        const liters=sorted.filter(f=>Number(f.odometer)>previous&&Number(f.odometer)<=current)
-          .reduce((sum,f)=>sum+Number(f.liters||0),0);
-        if(!(liters>0))continue;
-        const record=anchors[i],average=(current-previous)/liters;
-        if(!Number.isFinite(average))continue;
-        result.set(String(record.id),{
-          average,unit:record.fuel_type==='GNV'?'km/m³':'km/L',
-          min,max,estimated,
-          excluded:excludeFromAdjustedFuelAverage(
-            vehicle?.plate||record.vehicles?.plate,record,current-previous,liters
-          )
-        });
-      }
-    }
-    return result;
-  },[fuelings,vehicles,alertSettings]);
+ // Todas as telas administrativas usam os MESMOS ciclos e regras de exclusão.
+ const fleetFuelIntervals=useMemo(()=>calculateFleetFuelIntervals(fuelings,vehicles),[fuelings,vehicles]);
+ const historyAverageByFueling=useMemo(()=>{
+  const result=new Map();
+  for(const cycle of fleetFuelIntervals){
+   const vehicle=vehicles.find(v=>v.id===cycle.vehicleId);
+   const stored=alertSettings.find(item=>item.vehicle_id===cycle.vehicleId);
+   const defaults=alertDefaults(vehicle?.plate);
+   result.set(String(cycle.id),{
+    average:cycle.average,unit:cycle.unit,
+    min:Number(stored?.min_km_l??defaults.min),
+    max:Number(stored?.max_km_l??defaults.max),
+    estimated:cycle.estimated,excluded:cycle.excluded
+   });
+  }
+  return result;
+ },[fleetFuelIntervals,vehicles,alertSettings]);
+ const recentEfficiency=historyAverageByFueling;
 
   useEffect(()=>{
     if(!supabase||!session||(!isFuelingAdmin&&!isManager)){setFuelingDriverOptions([]);return;}
@@ -2165,7 +2109,7 @@ function App(){
         <td>{f.fuel_type}</td>
         <td>{Number(f.liters||0).toLocaleString('pt-BR',{maximumFractionDigits:3})} {f.fuel_type==='GNV'?'m³':'L'}</td>
         <td>{money(f.total_amount)}</td>
-        <td>{recentEfficiency.has(f.id)?<span className="fenix-consumption-pill">{recentEfficiency.get(f.id).average.toLocaleString('pt-BR',{maximumFractionDigits:2})} {recentEfficiency.get(f.id).unit}</span>:<span className="fenix-no-average">—</span>}</td>
+        <td><FuelingAverageBadge record={f} metric={recentEfficiency.get(String(f.id))}/></td>
       </tr>)}</tbody></table></div>}
   </article>
  </section>}
