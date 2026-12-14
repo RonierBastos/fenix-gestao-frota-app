@@ -5,6 +5,7 @@ import { LayoutDashboard, Truck, Users, Wrench, Fuel, FileText, Bell, Plus, Sear
 import './styles.css';
 import './fenix-theme.css';
 import DriverWorkspace from './DriverWorkspace.jsx';
+import DriverPerformanceAdmin from './DriverPerformanceAdmin.jsx';
 import FenixReports from './FenixReports.jsx';
 import { Capacitor } from '@capacitor/core';
 import { startNativeUpdates } from './native-updates.js';
@@ -2064,7 +2065,7 @@ function App(){
  </section></main>;
  if(isDriver)return <DriverWorkspace client={supabase} session={session} profile={profile} onLogout={logout} theme={theme} onToggleTheme={()=>setTheme(current=>current==='light'?'dark':'light')}/>;
  return <div className="app-shell fenix-premium-shell">
-  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.filter(([name])=>!isDriver||name==='Abastecimentos').map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertReadsReady&&unreadAlertCount>0&&
+  <aside className={`sidebar ${mobileNav?'show':''}`}><div className="brand fenix-brand"><span className="fenix-logo-pair fenix-sidebar-logo"><img className="fenix-logo-light" src={`${import.meta.env.BASE_URL}fenix-logo-claro.png`} alt="Fênix Auto Socorro"/><img className="fenix-logo-dark" src={`${import.meta.env.BASE_URL}fenix-logo-escuro.png`} alt="Fênix Auto Socorro"/></span><button className="icon-btn close-nav" onClick={()=>setMobileNav(false)}><X/></button></div><div className="workspace-label">GESTÃO OPERACIONAL</div><nav>{nav.filter(([name])=>!isDriver||name==='Abastecimentos').map(([name,Icon])=><button key={name} className={`nav-item ${page===name?'selected':''} ${name==='Manutenção'?'fenix-nav-maintenance':''}`} onClick={()=>{setPage(name);setMobileNav(false)}}><Icon size={18}/><span>{name}</span>{name==='Alertas'&&alertReadsReady&&unreadAlertCount>0&&
   <em title="Alertas não lidos">{unreadAlertCount>99?'99+':unreadAlertCount}</em>}</button>)}</nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={18}/><div><b>Acesso por perfil</b><span>Permissões da equipe</span></div></div>{onlineMode&&<button className="nav-item" onClick={logout}><LogOut size={18}/>Sair da conta</button>}<span className="version">Fênix Gestão · versão inicial</span></div></aside>
  <main className="main"><header className="topbar fenix-topbar">
   <button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)} aria-label="Abrir menu"><Menu/></button>
@@ -2333,6 +2334,8 @@ function App(){
           Nenhum abastecimento é removido dos custos ou do histórico.</span>
       </p>
     </section>
+
+    <DriverPerformanceAdmin client={supabase} admin={isFuelingAdmin} vehicles={vehicles}/>
 
     <details className="panel fenix-fuelings-pricing fenix-fuelings-pricing-collapsible"
       aria-label="Análise de preços por tipo de combustível">
