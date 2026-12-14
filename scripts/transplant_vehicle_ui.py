@@ -28,7 +28,11 @@ assert old in stable
 stable=stable.replace(old,new,1)
 
 transplant("function openNew(){setEditing(null)","async function saveFueling(e){")
-transplant("<label>Combustível principal<select","<label>Status<select")
+stable=stable.replace(
+ part(stable,"<label>Combustível principal<select","<label>Status<select"),
+ part(modern,'<fieldset className="full fenix-vehicle-fuels">',"<label>Status<select"),
+ 1
+)
 transplant("function VehicleTable({","function Coming({")
 
 stable_path.write_text(stable,encoding="utf-8")
