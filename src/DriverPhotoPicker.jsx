@@ -6,6 +6,7 @@ import './driver-photo-picker.css';
 export default function DriverPhotoPicker({title,value,onSelect,onRemove,disabled=false,multiple=false,accept='image/*',cameraOnly=false}){
  const cameraRef=useRef(null),galleryRef=useRef(null);
  const [previewUrl,setPreviewUrl]=useState(''),[enlarged,setEnlarged]=useState(false);
+ const [preparing,setPreparing]=useState(false),[photoError,setPhotoError]=useState('');
  const photo=!Array.isArray(value)&&value instanceof Blob&&value.type?.startsWith('image/');
  useEffect(()=>{
   if(!photo){setPreviewUrl('');return}
@@ -14,17 +15,59 @@ export default function DriverPhotoPicker({title,value,onSelect,onRemove,disable
   return()=>URL.revokeObjectURL(url);
  },[photo,value]);
  useEffect(()=>{if(!value)setEnlarged(false)},[value]);
- const choose=e=>{
+ // Copiar a imagem imediatamente para um arquivo independente do seletor Android.
+ // Alguns celulares revogam o acesso ao File original alguns instantes depois.
+ const makeDurablePhoto=file=>new Promise(async(resolve,reject)=>{
+  if(!file.type?.startsWith('image/')){resolve(file);return}
+  const src=URL.createObjectURL(file);
+  let done=false;
+  const stop=(error,result)=>{
+   if(done)return;done=true;URL.revokeObjectURL(src);
+   if(error)reject(error);else resolve(result);
+  };
+  const img=new Image();
+  img.onload=()=>{
+   try{
+    const max=2560,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');
+    if(!ctx)throw new Error('O dispositivo não conseguiu preparar a imagem.');
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    canvas.toBlob(blob=>{
+     if(!blob){stop(new Error('Não foi possível processar a foto.'));return}
+     const filename=(file.name||'foto').replace(/\\.[^.]+$/,'')+'.jpg';
+     stop(null,new File([blob],filename,{type:'image/jpeg',lastModified:Date.now()}));
+    },'image/jpeg',0.92);
+   }catch(error){stop(error)}
+  };
+  img.onerror=()=>stop(new Error('A foto selecionada não pôde ser lida. Tire outra foto.'));
+  img.src=src;
+ });
+ const choose=async e=>{
   const selected=Array.from(e.target.files||[]);
-  e.target.value='';
-  if(selected.length)onSelect(multiple?selected:selected[0]);
+  if(!selected.length)return;
+  setPreparing(true);setPhotoError('');
+  try{
+   const copies=[];
+   for(const file of selected)copies.push(await makeDurablePhoto(file));
+   onSelect(multiple?copies:copies[0]);
+  }catch(error){
+   setPhotoError('Falha ao preparar foto: '+(error?.message||'Selecione a foto novamente.'));
+  }finally{
+   e.target.value='';
+   setPreparing(false);
+  }
  };
  return <div className="fenix-photo-choice">
   <strong>{title}</strong>
   <div className={'fenix-photo-actions'+(cameraOnly?' camera-only':'')}>
-   <button type="button" disabled={disabled} onClick={()=>cameraRef.current?.click()}><Camera size={17}/> Tirar foto</button>
-   {!cameraOnly&&<button type="button" disabled={disabled} onClick={()=>galleryRef.current?.click()}><ImageIcon size={17}/> Escolher da galeria</button>}
+   <button type="button" disabled={disabled||preparing} onClick={()=>cameraRef.current?.click()}><Camera size={17}/> Tirar foto</button>
+   {!cameraOnly&&<button type="button" disabled={disabled||preparing} onClick={()=>galleryRef.current?.click()}><ImageIcon size={17}/> Escolher da galeria</button>}
   </div>
+  {preparing&&<small role="status">Preparando foto para salvar com segurança…</small>}
+  {photoError&&<small role="alert" style={{color:'#d55b54'}}>{photoError}</small>}
   <input ref={cameraRef} type="file" accept="image/*" capture="environment" onChange={choose} disabled={disabled} tabIndex={-1} aria-label={'Usar câmera: '+title}/>
   {!cameraOnly&&<input ref={galleryRef} type="file" accept={accept} multiple={multiple} onChange={choose} disabled={disabled} tabIndex={-1} aria-label={'Escolher arquivo: '+title}/>}
   {photo&&previewUrl&&<div className="fenix-photo-preview">
