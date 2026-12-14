@@ -240,7 +240,7 @@ export default function FenixReports({client,vehicles,allowed=true}){
    <article><small>Combustível</small><strong>{money(costFuel)}</strong><span>{number(sum('fuelLiters'),2)} L · {allFuel.length} registros</span></article>
    <article><small>ARLA 32</small><strong>{money(costArla)}</strong><span>{number(sum('arlaLiters'),2)} L · {allArla.length} registros</span></article>
    <article><small>Manutenções</small><strong>{money(parts+labor)}</strong><span>{allMaintenance.length} serviços · peças {money(parts)} · mão de obra {money(labor)}</span></article>
-   <article><small>{isEstimated?'Consumo médio estimado':'Consumo médio confirmado'}</small><strong>{avg==null?'—':number(avg,2)+' km/L'}</strong><span>{isEstimated?'Baseado em tanques cheios presumidos do histórico · '+estimatedTotals.intervals+' intervalos':avg==null?'Sem intervalos entre tanques cheios disponíveis':averages.reduce((x,r)=>x+r.avg.intervals,0)+' intervalos confirmados'}</span></article>
+   <article><small>{isEstimated?'Consumo estimado no período':'Consumo confirmado no período'}</small><strong>{avg==null?'—':number(avg,2)+' km/L'}</strong><span>{isEstimated?'Baseado em tanques cheios presumidos do histórico · '+estimatedTotals.intervals+' intervalos':avg==null?'Sem intervalos entre tanques cheios disponíveis':averages.reduce((x,r)=>x+r.avg.intervals,0)+' intervalos confirmados'}</span></article>
   </div>
   <div className="fenix-report-charts">
    <section className="panel fenix-report-graph"><h2>Evolução mensal das despesas</h2><p className="muted">Combustível, ARLA e manutenção no período selecionado.</p>
