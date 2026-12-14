@@ -560,8 +560,8 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      <label>Observações<textarea rows="2" placeholder="Opcional" value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
      {editRecord&&<label>Motivo da correção *<textarea rows="2" minLength={5} required value={form.correction_reason} onChange={e=>change('correction_reason',e.target.value)} placeholder="Explique o que foi corrigido"/></label>}
      <div className="driver-photo-row">
-      <DriverPhotoPicker title={'Comprovante'+(editRecord?' (opcional)':' *')} value={receipt} onSelect={setReceipt} onRemove={()=>setReceipt(null)} disabled={busy}/>
-      <DriverPhotoPicker title={'Hodômetro'+(editRecord?' (opcional)':' *')} value={odometerPhoto} onSelect={setOdometerPhoto} onRemove={()=>setOdometerPhoto(null)} disabled={busy}/>
+      <DriverPhotoPicker title={'Comprovante'+(editRecord?' (opcional)':' *')} value={receipt} onSelect={setReceipt} onRemove={()=>setReceipt(null)} disabled={busy} compactPreview/>
+      <DriverPhotoPicker title={'Hodômetro'+(editRecord?' (opcional)':' *')} value={odometerPhoto} onSelect={setOdometerPhoto} onRemove={()=>setOdometerPhoto(null)} disabled={busy} compactPreview/>
      </div>
      {message&&<div className="driver-flash is-error" role="alert"><AlertCircle size={17}/>{message}</div>}
      <button className="driver-save" disabled={busy}><Check size={19}/>{busy?'Salvando…':editRecord?'Salvar correção':'Salvar abastecimento'}</button>
