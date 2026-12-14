@@ -1,0 +1,135 @@
+name: Fênix - Piloto de atualizações automáticas (paralelo)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-ota-pilot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: APK piloto OTA independente
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Obter código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Recuperar versão anterior do aplicativo sem OTA
+        run: |
+          set -euo pipefail
+          # Conserva o script atual que amplia o ícone e restaura todo
+          # o aplicativo da compilação de 13/12 anterior ao OTA.
+          cp scripts/generate_android_branding.py /tmp/fenix-branding.py
+          cp src/DriverWorkspace.jsx /tmp/fenix-driver-workspace.jsx
+          cp src/driver-offline.js /tmp/fenix-driver-offline.js
+          cp src/driver.css /tmp/fenix-driver.css
+          cp src/DriverMaintenance.jsx /tmp/fenix-driver-maintenance.jsx
+          cp src/driver-maintenance.css /tmp/fenix-driver-maintenance.css
+          cp src/main.jsx /tmp/fenix-main-updated.jsx
+          cp src/main.jsx /tmp/fenix-modern-main.jsx
+          cp src/DriverPhotoPicker.jsx /tmp/fenix-photo-picker.jsx
+          cp src/driver-photo-picker.css /tmp/fenix-photo-picker.css
+          cp src/fenix-theme.css /tmp/fenix-modern-theme.css
+          cp public/fenix-header-light.svg /tmp/fenix-header-light.svg
+          cp public/fenix-header-dark.svg /tmp/fenix-header-dark.svg
+          git checkout 53e0265d0f71b07cd13bdb1df40c2bd293bbdd4d -- src public index.html package.json vite.config.js capacitor.config.json
+          cp /tmp/fenix-branding.py scripts/generate_android_branding.py
+          cp /tmp/fenix-driver-workspace.jsx src/DriverWorkspace.jsx
+          cp /tmp/fenix-driver-offline.js src/driver-offline.js
+          cp /tmp/fenix-driver.css src/driver.css
+          cp /tmp/fenix-photo-picker.jsx src/DriverPhotoPicker.jsx
+          cp /tmp/fenix-photo-picker.css src/driver-photo-picker.css
+          cp /tmp/fenix-driver-maintenance.jsx src/DriverMaintenance.jsx
+          cp /tmp/fenix-driver-maintenance.css src/driver-maintenance.css
+          cp /tmp/fenix-header-light.svg public/fenix-header-light.svg
+          cp /tmp/fenix-header-dark.svg public/fenix-header-dark.svg
+          python scripts/transplant_team_panel.py
+          python scripts/transplant_vehicle_ui.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          entry=Path('src/main.jsx')
+          original=entry.read_text()
+          assert "createRoot(document.getElementById('root')).render(<App/>);" in original
+          entry.write_text("import { startNativeUpdates } from './native-updates.js';\n"+original.replace(
+            "createRoot(document.getElementById('root')).render(<App/>);",
+            "createRoot(document.getElementById('root')).render(<App/>);\nstartNativeUpdates();"))
+          conf=Path('capacitor.config.json')
+          settings=json.loads(conf.read_text())
+          settings['appId']='br.com.fenixautosocorro.gestaofrota.pilot'
+          settings['appName']='Fênix OTA Piloto'
+          settings['plugins']={'CapacitorUpdater':{
+           'autoUpdate':False,'appReadyTimeout':30000,
+           'autoDeletePrevious':False,'autoDeleteFailed':True,'statsUrl':''
+          }}
+          conf.write_text(json.dumps(settings,indent=2,ensure_ascii=False))
+          PY
+          python -c "from pathlib import Path; p=Path('src/fenix-theme.css'); new=Path('/tmp/fenix-modern-theme.css').read_text(); p.write_text(p.read_text()+'\\n'+new[new.rfind('.fenix-vehicle-fuels{'):])"
+          echo 'Piloto OTA independente preparado, sem modificar a versão instalada em produção.'
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Instalar Android SDK
+        run: |
+          SDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Instalar mesmas dependências da compilação antiga
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0 @capgo/capacitor-updater@8.0.0
+
+      - name: Compilar aplicativo antigo
+        env:
+          VITE_FENIX_OTA_CHANNEL: pilot
+          VITE_SUPABASE_URL: https://lagqcyzboczcxwhezrhp.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_EpJjWatupAJKvXUc5KrSCA_pFOE-Ysc
+        run: npm run build
+
+      - name: Criar projeto Android como antes
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Aplicar somente ícone Fênix ampliado
+        run: |
+          python -m pip install --disable-pip-version-check --quiet pillow cairosvg
+          python scripts/generate_android_branding.py
+
+      - name: Compilar APK de teste
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Preparar APK para download privado
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk fenix-ota-piloto.apk
+          ls -lh fenix-ota-piloto.apk
+
+      - name: Anexar APK apenas ao workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix-ota-piloto
+          path: fenix-ota-piloto.apk
+          if-no-files-found: error
+          retention-days: 7
