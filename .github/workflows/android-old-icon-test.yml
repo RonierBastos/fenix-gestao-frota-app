@@ -28,6 +28,11 @@ jobs:
           # Conserva o script atual que amplia o ícone e restaura todo
           # o aplicativo da compilação de 13/12 anterior ao OTA.
           cp scripts/generate_android_branding.py /tmp/fenix-branding.py
+          cp src/DriverWorkspace.jsx /tmp/fenix-driver-workspace.jsx
+          cp src/driver.css /tmp/fenix-driver.css
+          cp src/main.jsx /tmp/fenix-main-updated.jsx
+          cp public/fenix-header-light.svg /tmp/fenix-header-light.svg
+          cp public/fenix-header-dark.svg /tmp/fenix-header-dark.svg
           git checkout 53e0265d0f71b07cd13bdb1df40c2bd293bbdd4d -- src public index.html package.json vite.config.js capacitor.config.json
           cp /tmp/fenix-branding.py scripts/generate_android_branding.py
           echo "Aplicativo antigo restaurado; apenas o desenho do ícone foi aumentado."
