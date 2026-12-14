@@ -39,6 +39,7 @@ jobs:
           cp /tmp/fenix-driver.css src/driver.css
           cp /tmp/fenix-header-light.svg public/fenix-header-light.svg
           cp /tmp/fenix-header-dark.svg public/fenix-header-dark.svg
+          python scripts/transplant_team_panel.py
           echo "Aplicativo antigo restaurado; apenas o desenho do ícone foi aumentado."
           if grep -q '@capgo/capacitor-updater' package.json; then
             echo "ERRO: pacote OTA não pode entrar nesta versão de teste." >&2
