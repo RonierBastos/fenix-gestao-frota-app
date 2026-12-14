@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {CalendarDays,Download,Printer,RefreshCw,Truck,Fuel,Wrench,BarChart3,AlertCircle} from 'lucide-react';
 import './FenixReports.css';
+import {calculateFleetFuelAverages} from './fenix-fuel-averages.js';
 
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const number=(v,d=0)=>Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -114,7 +115,6 @@ export default function FenixReports({client,vehicles,allowed=true}){
     fetchAll(()=>client.from('fuelings')
      .select('id,vehicle_id,odometer,liters,total_amount,fuel_type,full_tank,tank_fill_status,exclude_from_adjusted_average,fueling_at,created_at,station')
      .is('deleted_at',null)
-     .lte('fueling_at',period.end+'T23:59:59.999-03:00')
      .order('fueling_at',{ascending:false}).order('id')),
     fetchAll(()=>client.from('fenix_maintenance_records')
      .select('id,vehicle_id,performed_on,odometer,workshop,labor_cost,notes,fenix_maintenance_record_items(id,item_id,cost,purchase_location,notes)')
@@ -148,7 +148,24 @@ export default function FenixReports({client,vehicles,allowed=true}){
  const estimatedTotals=selected.reduce((acc,r)=>({km:acc.km+r.avgEstimated.km,liters:acc.liters+r.avgEstimated.liters,intervals:acc.intervals+r.avgEstimated.intervals}),{km:0,liters:0,intervals:0});
  const avg=confirmedAverage??(estimatedTotals.liters?estimatedTotals.km/estimatedTotals.liters:null);
  const isEstimated=confirmedAverage==null&&avg!=null;
- const perTruckAverage=r=>r.avg.average??r.avgEstimated.average;
+ // Mesma média histórica que aparece em Abastecimentos: uma única implementação,
+ // sem confundir o histórico do caminhão com o consumo do período financeiro.
+ const historicalAverages=useMemo(()=>calculateFleetFuelAverages(fuelingHistory,vehicles),[fuelingHistory,vehicles]);
+ const historicalByVehicle=useMemo(()=>{
+  const mapped=new Map();
+  for(const value of historicalAverages){
+   if(value.kind==='arla')continue;
+   const rows=mapped.get(value.vehicleId)||[];
+   rows.push(value);
+   mapped.set(value.vehicleId,rows);
+  }
+  return mapped;
+ },[historicalAverages]);
+ const referenceForVehicle=r=>{
+  const rows=historicalByVehicle.get(r.vehicle.id)||[];
+  return rows.find(item=>item.fuelType===r.vehicle.fuel)||rows.find(item=>item.kind!=='gnv')||rows[0]||null;
+ };
+ const perTruckAverage=r=>referenceForVehicle(r)?.average??null;
  const monthly=useMemo(()=>{
   const keys=[];
   const start=new Date(period.start+'T12:00:00'),end=new Date(period.end+'T12:00:00');
@@ -168,7 +185,7 @@ export default function FenixReports({client,vehicles,allowed=true}){
  },[allFuel,allArla,allMaintenance,period.start,period.end,mode]);
  const chartMax=Math.max(1,...monthly.map(m=>m.fuel+m.arla+m.maintenance));
  const exportSummary=()=>downloadCsv('fenix-resumo-'+period.start+'-'+period.end+'.csv',[
-  ['Placa','Modelo','Abastecimentos','Litros combustível','Combustível (R$)','ARLA (L)','ARLA (R$)','Manutenções','Peças (R$)','Mão de obra (R$)','Total (R$)','Consumo km/L','Intervalos válidos'],
+  ['Placa','Modelo','Abastecimentos','Litros combustível','Combustível (R$)','ARLA (L)','ARLA (R$)','Manutenções','Peças (R$)','Mão de obra (R$)','Total (R$)','Consumo histórico km/L','Intervalos válidos'],
   ...selected.map(r=>[r.vehicle.plate,r.vehicle.model,r.regularFuel.length,r.fuelLiters.toFixed(2),r.fuelCost.toFixed(2),
    r.arlaLiters.toFixed(2),r.arlaCost.toFixed(2),r.services.length,r.partCosts.toFixed(2),r.labor.toFixed(2),
    (r.fuelCost+r.arlaCost+r.partCosts+r.labor).toFixed(2),perTruckAverage(r)?.toFixed(2)||'',r.avg.intervals||r.avgEstimated.intervals])
@@ -181,7 +198,7 @@ export default function FenixReports({client,vehicles,allowed=true}){
     row.odometer,numeric(row.liters).toFixed(2),'','',numeric(row.total_amount).toFixed(2)])
  ]);
  const exportPrint=()=>window.print();
- const displayAverage=r=>perTruckAverage(r)==null?'—':number(perTruckAverage(r),2)+(r.avg.average==null?'*':'');
+ const displayAverage=r=>perTruckAverage(r)==null?'—':number(perTruckAverage(r),2);
  if(!allowed)return <section className="content"><p>Você não possui permissão para consultar os relatórios.</p></section>;
  return <section className="content fenix-report">
   <div className="page-heading fenix-report-heading"><div><p className="eyebrow">ANÁLISE OPERACIONAL</p><h1>Relatórios da frota</h1>
@@ -240,20 +257,20 @@ export default function FenixReports({client,vehicles,allowed=true}){
      <div className="fenix-report-cost-row" key={label}><div><b>{label}</b><span>{money(value)} · {total?number(value/total*100,1):'0'}%</span></div>
       <div className="fenix-report-bar-track"><i className={color} style={{width:(total?value/total*100:0)+'%'}}/></div></div>)}</div>
    </section>
-   <section className="panel fenix-report-graph fenix-report-consumption"><h2>Consumo médio por caminhão</h2><p className="muted">Médias em km/L, confirmadas ou estimadas com base nos tanques presumidos.</p>
+   <section className="panel fenix-report-graph fenix-report-consumption"><h2>Consumo histórico por caminhão</h2><p className="muted">Mesmas médias exibidas em Abastecimentos, considerando o histórico completo de cada veículo. O filtro de datas continua valendo para despesas.</p>
     <div className="fenix-report-cost-bars">{selected.map(r=>{const value=perTruckAverage(r),max=Math.max(1,...selected.map(x=>perTruckAverage(x)||0));
      return <div className="fenix-report-cost-row" key={r.vehicle.id}><div><b>{r.vehicle.plate}</b><span>{value==null?'Sem dados':number(value,2)+' km/L'+(r.avg.average==null?' *':'')}</span></div>
       <div className="fenix-report-bar-track"><i className="consumption" style={{width:((value||0)/max*100)+'%'}}/></div></div>})}</div>
    </section>
   </div>
   <div className="panel fenix-report-section">
-   <div className="fenix-report-section-head"><div><h2>Resultado por caminhão</h2><p className="muted">Comparativo de despesas e consumo por veículo no período selecionado.</p></div>
+   <div className="fenix-report-section-head"><div><h2>Resultado por caminhão</h2><p className="muted">Despesas no período selecionado e média histórica, igual à de Abastecimentos.</p></div>
     <button type="button" className="secondary" onClick={exportSummary}><Download size={16}/> Exportar CSV</button>
    </div>
-   <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>COMBUSTÍVEL</th><th>ARLA</th><th>PEÇAS</th><th>MÃO DE OBRA</th><th>TOTAL</th><th>MÉDIA km/L</th></tr></thead>
+   <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>COMBUSTÍVEL</th><th>ARLA</th><th>PEÇAS</th><th>MÃO DE OBRA</th><th>TOTAL</th><th>MÉDIA HISTÓRICA km/L</th></tr></thead>
     <tbody>{selected.map(r=><tr key={r.vehicle.id}><td><b>{r.vehicle.plate}</b><small>{r.vehicle.model}</small></td><td>{money(r.fuelCost)}<small>{number(r.fuelLiters,2)} L</small></td><td>{money(r.arlaCost)}</td>
      <td>{money(r.partCosts)}</td><td>{money(r.labor)}</td><td><b>{money(r.fuelCost+r.arlaCost+r.partCosts+r.labor)}</b></td>
-     <td>{displayAverage(r)}<small>{r.avg.intervals?r.avg.intervals+' confirmados':r.avgEstimated.intervals?r.avgEstimated.intervals+' estimados':'Sem dados suficientes'}</small></td></tr>)}
+     <td>{displayAverage(r)}<small>{referenceForVehicle(r)?.fuelType||'Sem histórico suficiente'}</small></td></tr>)}
      {!selected.length&&<tr><td colSpan={7}>Nenhum caminhão disponível.</td></tr>}
     </tbody></table></div>
   </div>
@@ -276,6 +293,6 @@ export default function FenixReports({client,vehicles,allowed=true}){
    {(details==='maintenance'?allMaintenance:details==='arla'?allArla:allFuel).length>limit&&
     <button type="button" className="secondary fenix-report-more" onClick={()=>setLimit(n=>n+20)}>Mostrar mais 20 lançamentos</button>}
   </div>
-  <p className="muted fenix-report-notes"><BarChart3 size={15}/> A média usa intervalos completos de abastecimento, incluindo o tanque cheio anterior ao período; litros intermediários entram na conta e ARLA fica de fora. Quando não há intervalos confirmados, a média marcada com * é estimada a partir dos registros históricos de tanques cheios presumidos, e pode variar da média auditada. Valores são despesas registradas, não faturamento ou lucro.</p>
+  <p className="muted fenix-report-notes"><BarChart3 size={15}/> A média histórica por caminhão usa exatamente a mesma regra da aba Abastecimentos, independentemente do filtro de datas. O indicador de consumo médio no período considera somente os intervalos do intervalo selecionado e, portanto, pode ser diferente da média histórica. Valores são despesas registradas, não faturamento ou lucro.</p>
  </section>;
 }
