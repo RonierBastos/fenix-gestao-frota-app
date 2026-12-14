@@ -80,11 +80,8 @@ jobs:
           mv dist dist-pages
           npm run build
           mkdir -p dist-pages/ota-pilot/bundles
-          # Formato ZIP oficial do atualizador, para evitar arquivos incompatíveis.
-          npx --yes @capgo/cli@latest bundle zip br.com.fenixautosocorro.gestaofrota.pilot --path ./dist --bundle "${BUILD_VERSION}" --name "fenix-ota-pilot" --no-code-check --json
-          PACKAGE="$(find . -maxdepth 3 -type f -name '*.zip' -not -path './dist-pages/*' -print -quit)"
-          test -n "${PACKAGE}" && test -s "${PACKAGE}"
-          cp "${PACKAGE}" "dist-pages/ota-pilot/bundles/${BUNDLE_SHA}.zip"
+          # Produzir ZIP autocontido com index.html na raiz e arquivos íntegros.
+          (cd dist && zip -q -r "../dist-pages/ota-pilot/bundles/${BUNDLE_SHA}.zip" . -x '*.map')
           python3 - <<'PY'
           from pathlib import Path
           import hashlib,json,os,zipfile
