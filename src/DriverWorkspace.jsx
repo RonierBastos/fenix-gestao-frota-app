@@ -7,7 +7,11 @@ import OfflineQueueStatus from './OfflineQueueStatus.jsx';
 import {queueJob,storeDraft,loadDraft,clearDraft} from './driver-offline.js';
 
 const fuelOptions=['Diesel S10','Diesel S500','Arla-32','Gasolina','Etanol','GNV'];
-const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'partial',notes:'',correction_reason:''});
+const vehicleFuels=vehicle=>Array.isArray(vehicle?.fuel_types)&&vehicle.fuel_types.length
+ ?vehicle.fuel_types.filter(f=>fuelOptions.includes(f))
+ :vehicle?.fuel==='Flex'?['Gasolina','Etanol']:fuelOptions.includes(vehicle?.fuel)?[vehicle.fuel]:['Diesel S10'];
+const preferredFuel=vehicle=>{const allowed=vehicleFuels(vehicle);return allowed.includes(vehicle?.fuel)?vehicle.fuel:allowed[0]||'Diesel S10'};
+const fresh=()=>({vehicle_id:'',fuel_type:'Diesel S10',fueling_at:localNow(),station:'',odometer:'',liters:'',unit_price:'',total_amount:'',tank_fill_status:'full',notes:'',correction_reason:''});
 function localNow(){const d=new Date(),p=v=>String(v).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
 function fmt(n,d=2){return Number(n).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function cash(n){return Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
@@ -32,7 +36,7 @@ function useRecords(client,user){
   loadCachedAccess();
   if(!navigator.onLine){setLoading(false);setError('Sem internet: use os veículos autorizados armazenados neste aparelho.');return}
   const [v,f,access,metricResult,thresholdResult]=await Promise.all([
-    client.from('vehicles').select('id,plate,model,fuel,status').order('plate'),
+    client.from('vehicles').select('id,plate,model,fuel,fuel_types,status').order('plate'),
     client.from('fuelings').select('*,vehicles(plate,model)').eq('driver_id',user.id).is('deleted_at',null).order('fueling_at',{ascending:false}),
     client.from('fenix_driver_vehicles').select('vehicle_id').eq('driver_id',user.id),
     client.rpc('fenix_driver_consumption_metrics'),
@@ -262,10 +266,15 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   let draft=null;
   try{draft=await loadDraft(session.user.id,'fuel')}catch(err){setMessage('Não foi possível recuperar o rascunho: '+err.message)}
   const f=draft?.form||fresh();
-  if(!draft&&vehicleId!=='all'&&allowedVehicleIds.includes(vehicleId)){
-    f.vehicle_id=vehicleId;
-    f.fuel_type=vehicles.find(v=>v.id===vehicleId)?.fuel||'Diesel S10';
-    if(!fuelOptions.includes(f.fuel_type))f.fuel_type='Diesel S10';
+  if(!draft){
+    // Preferir o caminhão usado no último abastecimento do motorista.
+    const lastVehicle=fuelings.find(row=>allowedVehicleIds.includes(row.vehicle_id))?.vehicle_id;
+    const selectedId=lastVehicle||((vehicleId!=='all'&&allowedVehicleIds.includes(vehicleId))?vehicleId:null)||allowedVehicles[0]?.id;
+    const selectedVehicle=vehicles.find(v=>v.id===selectedId);
+    if(selectedVehicle){f.vehicle_id=selectedId;f.fuel_type=preferredFuel(selectedVehicle)}
+  }else{
+    const draftVehicle=vehicles.find(v=>v.id===f.vehicle_id);
+    if(draftVehicle&&!vehicleFuels(draftVehicle).includes(f.fuel_type))f.fuel_type=preferredFuel(draftVehicle);
   }
   setForm(f);setEditRecord(null);setReceipt(draft?.receipt||null);setOdometerPhoto(draft?.odometerPhoto||null);
   setMessage(draft?'Rascunho e fotos recuperados deste aparelho.':'');
@@ -291,7 +300,14 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  },[session?.user?.id,formOpen,editRecord,form,receipt,odometerPhoto]);
  const save=async(e)=>{
   e.preventDefault();setMessage('');
-  const count=Number(form.liters),unit=Number(form.unit_price),total=Number(form.total_amount);
+  const count=Number(form.liters),unit=Number(form.unit_price);
+  const total=Number((count*unit).toFixed(2));
+  if(!editRecord){
+    const currentVehicle=allowedVehicles.find(v=>v.id===form.vehicle_id);
+    if(currentVehicle&&!vehicleFuels(currentVehicle).includes(form.fuel_type)){
+      setMessage('Este combustível não está autorizado para o veículo. Selecione um dos cadastrados.');return;
+    }
+  }
   if(!editRecord&&!allowedVehicleIds.includes(form.vehicle_id)){setMessage('Esse veículo não está autorizado para sua conta. Consulte o administrador.');return;}
   if(!form.vehicle_id||!Number.isFinite(count)||count<=0||!Number.isFinite(unit)||unit<=0||!Number.isFinite(total)||total<0||!Number.isFinite(Number(form.odometer))||Number(form.odometer)<0||!form.fueling_at){setMessage('Confira veículo, quilometragem, quantidade, preço e data.');return}
   if(!editRecord&&(!receipt||!odometerPhoto)){setMessage('Anexe a foto do comprovante e a foto do hodômetro.');return}
@@ -492,16 +508,18 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
     <h1>{editRecord?'Corrigir abastecimento':'Novo abastecimento'}</h1><p className="driver-form-subtitle">Preencha os dados abaixo para salvar o registro.</p>
     <form onSubmit={save} className="driver-form">
      <label>Veículo *<select required value={form.vehicle_id} disabled={!!editRecord}
-       onChange={e=>{const v=allowedVehicles.find(v=>v.id===e.target.value);setForm(f=>({...f,vehicle_id:e.target.value,fuel_type:fuelOptions.includes(v?.fuel)?v.fuel:f.fuel_type}))}}>
+       onChange={e=>{const v=allowedVehicles.find(v=>v.id===e.target.value);setForm(f=>({...f,vehicle_id:e.target.value,fuel_type:preferredFuel(v)}))}}>
        <option value="">Selecione o caminhão</option>
        {(editRecord?vehicles:allowedVehicles).map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
       </select></label>
      <label>Data e hora *<input type="datetime-local" required value={form.fueling_at} onChange={e=>change('fueling_at',e.target.value)}/></label>
      <label>Posto de combustível<input value={form.station} placeholder="Nome do posto" onChange={e=>change('station',e.target.value)}/></label>
-     <label>Combustível *<select value={form.fuel_type} onChange={e=>change('fuel_type',e.target.value)}>{fuelOptions.map(t=><option key={t}>{t}</option>)}</select></label>
+     <label>Combustível *<select required value={form.fuel_type} onChange={e=>change('fuel_type',e.target.value)}>
+ {(editRecord?fuelOptions:vehicleFuels(vehicles.find(v=>v.id===form.vehicle_id))).map(t=><option key={t} value={t}>{t}</option>)}
+ </select><small>{!editRecord&&vehicleFuels(vehicles.find(v=>v.id===form.vehicle_id)).length===1?'Combustível identificado automaticamente pelo veículo.':'Escolha entre os combustíveis permitidos para este veículo.'}</small></label>
      <div className="driver-form-two"><label>Quantidade ({fuelUnit(form.fuel_type)}) *<input required inputMode="decimal" type="number" min="0.001" step="0.001" placeholder="0,00" value={form.liters} onChange={e=>change('liters',e.target.value)}/></label>
      <label>Preço por {fuelUnit(form.fuel_type)} *<input required inputMode="decimal" type="number" min="0.0001" step="0.0001" value={form.unit_price} onChange={e=>change('unit_price',e.target.value)}/></label></div>
-     <div className="driver-form-two"><label>Valor total (R$) *<input required type="number" min="0" step="0.01" inputMode="decimal" value={form.total_amount} onChange={e=>change('total_amount',e.target.value)}/></label>
+     <div className="driver-form-two"><label>Valor total (R$) · Automático<input required type="number" min="0" step="0.01" readOnly aria-readonly="true" tabIndex={-1} className="driver-calculated-total" value={form.total_amount} title="Calculado automaticamente: quantidade × preço unitário"/><small className="driver-calculated-hint">✓ Quantidade × preço por unidade</small></label>
      <label>Hodômetro (km) *<input required type="number" min="0" step="1" inputMode="numeric" value={form.odometer} onChange={e=>change('odometer',e.target.value)}/></label></div>
      <label className="driver-tank-toggle">
        <span className="driver-tank-copy"><strong>Tanque cheio</strong><small>Marque quando completar o tanque. Desmarcado significa abastecimento parcial.</small></span>
@@ -512,8 +530,8 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      <label>Observações<textarea rows="2" placeholder="Opcional" value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
      {editRecord&&<label>Motivo da correção *<textarea rows="2" minLength={5} required value={form.correction_reason} onChange={e=>change('correction_reason',e.target.value)} placeholder="Explique o que foi corrigido"/></label>}
      <div className="driver-photo-row">
-      <DriverPhotoPicker title={'Comprovante'+(editRecord?' (opcional)':' *')} value={receipt} onSelect={setReceipt} disabled={busy}/>
-      <DriverPhotoPicker title={'Hodômetro'+(editRecord?' (opcional)':' *')} value={odometerPhoto} onSelect={setOdometerPhoto} disabled={busy}/>
+      <DriverPhotoPicker title={'Comprovante'+(editRecord?' (opcional)':' *')} value={receipt} onSelect={setReceipt} onRemove={()=>setReceipt(null)} disabled={busy}/>
+      <DriverPhotoPicker title={'Hodômetro'+(editRecord?' (opcional)':' *')} value={odometerPhoto} onSelect={setOdometerPhoto} onRemove={()=>setOdometerPhoto(null)} disabled={busy}/>
      </div>
      {message&&<div className="driver-flash is-error" role="alert"><AlertCircle size={17}/>{message}</div>}
      <button className="driver-save" disabled={busy}><Check size={19}/>{busy?'Salvando…':editRecord?'Salvar correção':'Salvar abastecimento'}</button>
