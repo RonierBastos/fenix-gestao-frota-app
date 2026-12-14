@@ -51,7 +51,7 @@
 .fenix-report-stacked>div{width:100%;flex-shrink:0;min-height:0}
 .fenix-report-chart-legend .fuel,.fenix-report-stacked .fuel,.fenix-report-bar-track .fuel{background:#fb7626}
 .fenix-report-chart-legend .arla,.fenix-report-stacked .arla,.fenix-report-bar-track .arla{background:#58a5df}
-.fenix-report-chart-legend .maintenance,.fenix-report-stacked .maintenance,.fenix-report-bar-track .maintenance{background:#7c8ed9}
+.fenix-report-chart-legend .maintenance,.fenix-report-stacked .maintenance,.fenix-report-bar-track .maintenance{background:#df3f47}
 .fenix-report-bar-track .labor{background:#9f7ed5}
 .fenix-report-bar-track .consumption{background:#24a787}
 .fenix-report-cost-bars{display:grid;gap:18px;margin-top:22px}
