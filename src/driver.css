@@ -239,7 +239,7 @@
 .driver-form input:not([type=file]),.driver-form select,.driver-form textarea{max-width:100%;min-width:0}
 .driver-header-mark{background:#fff;overflow:hidden;padding:3px;flex:0 0 48px}
 .driver-header-mark.is-dark{background:#202227;border-color:#42464d}
-.driver-header-mark img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
+.driver-header-mark img{display:block;width:100%;height:100%;object-fit:contain;object-position:center;transform:translateY(-3px)}
 @media(max-width:380px){.driver-header-mark{flex-basis:37px;padding:2px}}
 @media(max-width:430px){
  .driver-body{padding-left:16px;padding-right:16px}
@@ -252,3 +252,6 @@
 @media(max-width:365px){
  .driver-form-two,.driver-photo-row{grid-template-columns:minmax(0,1fr)}
 }
+
+/* As médias dentro das barras laranjas devem ser escuras em ambos os temas. */
+.driver-year-bars .driver-year-bar .driver-bar-fill .driver-bar-number{color:#22212a;text-shadow:none}
