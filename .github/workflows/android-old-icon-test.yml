@@ -35,6 +35,10 @@ jobs:
           cp public/fenix-header-dark.svg /tmp/fenix-header-dark.svg
           git checkout 53e0265d0f71b07cd13bdb1df40c2bd293bbdd4d -- src public index.html package.json vite.config.js capacitor.config.json
           cp /tmp/fenix-branding.py scripts/generate_android_branding.py
+          cp /tmp/fenix-driver-workspace.jsx src/DriverWorkspace.jsx
+          cp /tmp/fenix-driver.css src/driver.css
+          cp /tmp/fenix-header-light.svg public/fenix-header-light.svg
+          cp /tmp/fenix-header-dark.svg public/fenix-header-dark.svg
           echo "Aplicativo antigo restaurado; apenas o desenho do ícone foi aumentado."
           if grep -q '@capgo/capacitor-updater' package.json; then
             echo "ERRO: pacote OTA não pode entrar nesta versão de teste." >&2
