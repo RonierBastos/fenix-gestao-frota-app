@@ -1516,12 +1516,61 @@ function App(){
     historyStartDate<=historyEndDate&&
     historyStartDate.slice(0,7)===historyEndDate.slice(0,7)
   );
-  // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
+  // As médias administrativas consideram apenas os ciclos encerrados dentro
+  // do período filtrado, preservando o abastecimento anterior como referência
+  // para calcular a distância do primeiro ciclo selecionado.
   const consumptionSummary=useMemo(()=>{
-    // Sem motorista selecionado, manter exatamente as médias históricas da frota.
     if(historyDriverFilter==='Todos'){
-      return calculateFleetFuelAverages(fuelings,vehicles)
-        .filter(r=>historyVehicleFilter==='Todos'||r.vehicleId===historyVehicleFilter);
+      const inPeriod=date=>{
+        const key=localDateKey(new Date(date));
+        return (!historyStartDate||key>=historyStartDate)&&(!historyEndDate||key<=historyEndDate);
+      };
+      const intervals=calculateFleetFuelIntervals(fuelings,vehicles);
+      const groups=new Map();
+      const add=(vehicleId,fuelType,kind,km,liters,estimated)=>{
+        const key=vehicleId+'|'+fuelType;
+        const vehicle=vehicles.find(v=>v.id===vehicleId);
+        const row=groups.get(key)||{
+          vehicleId,plate:vehicle?.plate||'Veículo',model:vehicle?.model||'',
+          fuelType,kind,km:0,liters:0,intervals:0,estimated:false
+        };
+        row.km+=km;row.liters+=liters;row.intervals++;
+        row.estimated=row.estimated||estimated;
+        groups.set(key,row);
+      };
+      for(const cycle of intervals){
+        if(cycle.excluded||!inPeriod(cycle.date))continue;
+        if(historyVehicleFilter!=='Todos'&&cycle.vehicleId!==historyVehicleFilter)continue;
+        if(historyFuelFilter!=='Todos'&&cycle.fuelType!==historyFuelFilter)continue;
+        add(cycle.vehicleId,cycle.fuelType,
+          cycle.fuelType==='GNV'?'gnv':'distanceFuel',
+          cycle.distance,cycle.liters,cycle.estimated);
+      }
+      // ARLA usa L/100 km e a distância dos ciclos de Diesel S10.
+      // Mantém a mesma base de odômetro, sem alterar qualquer registro.
+      if(historyFuelFilter==='Todos'||historyFuelFilter==='Arla-32'){
+        for(const vehicle of vehicles){
+          if(vehicle.fuel!=='Diesel S10')continue;
+          if(historyVehicleFilter!=='Todos'&&vehicle.id!==historyVehicleFilter)continue;
+          const diesel=fuelings.filter(f=>f.vehicle_id===vehicle.id&&f.fuel_type==='Diesel S10'
+            &&f.odometer!=null&&Number.isFinite(Number(f.odometer)))
+            .sort((a,b)=>new Date(fuelingTime(a))-new Date(fuelingTime(b)));
+          const full=diesel.filter(f=>['full','assumed_full'].includes(f.tank_fill_status)
+            ||(!f.tank_fill_status&&f.full_tank));
+          const anchors=full.length>=2?full:diesel;
+          const arla=fuelings.filter(f=>f.vehicle_id===vehicle.id&&f.fuel_type==='Arla-32');
+          for(let i=1;i<anchors.length;i++){
+            const previous=Number(anchors[i-1].odometer),current=Number(anchors[i].odometer);
+            if(!(current>previous)||!inPeriod(fuelingTime(anchors[i])))continue;
+            const liters=arla.filter(f=>Number(f.odometer)>previous&&Number(f.odometer)<=current)
+              .reduce((sum,f)=>sum+Number(f.liters||0),0);
+            if(liters>0)add(vehicle.id,'Arla-32','arla',current-previous,liters,full.length<2);
+          }
+        }
+      }
+      return [...groups.values()].filter(row=>row.km>0&&row.liters>0).map(row=>({
+        ...row,average:row.kind==='arla'?row.liters/row.km*100:row.km/row.liters
+      }));
     }
     if(historyDriverFilter==='NaoIdentificado'||!historyDriverMetrics)return [];
     const periodStart=historyStartDate||'0000-01-01';
@@ -2294,7 +2343,7 @@ function App(){
       <div className="panel-heading fenix-fuelings-section-heading">
         <div><p className="eyebrow">DESEMPENHO DA FROTA</p><h2>Médias de consumo</h2>
           <p>{historyDriverFilter==='Todos'
-            ?'Médias históricas por veículo, independentemente do filtro de datas.'
+            ?'Médias de consumo por veículo calculadas conforme o período e os filtros selecionados.'
             :historyDriverFilter==='NaoIdentificado'
               ?'Selecione um motorista identificado para consultar médias individuais.'
               :'Médias individuais dos motoristas, por caminhão, no período selecionado (meses completos).'}</p>
