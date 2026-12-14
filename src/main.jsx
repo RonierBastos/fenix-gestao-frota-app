@@ -2591,7 +2591,7 @@ function App(){
     </section>
     </>}</section>}
  {page==='Manutenção'&&<MaintenanceWorkspace client={supabase} vehicles={vehicles} admin={isFuelingAdmin} manager={isManager} notify={notify}/>}
- {page==='Relatórios'&&<FenixReports client={supabase} vehicles={vehicles} allowed={!!profile?.active&&['admin','manager'].includes(profile?.role)}/>}}
+ {page==='Relatórios'&&<FenixReports client={supabase} vehicles={vehicles} allowed={!!profile?.active&&['admin','manager'].includes(profile?.role)}/>}
  
  {page==='Alertas'&&<section className="content fenix-alert-center">
    <div className="page-heading">
