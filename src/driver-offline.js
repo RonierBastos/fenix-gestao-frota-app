@@ -23,27 +23,58 @@ async function dbRun(mode,operation,storeName=STORE){
   tx.onabort=()=>{db.close();reject(tx.error||new Error('Armazenamento local interrompido.'))};
  });
 }
+// Alguns Android WebViews falham ao gravar objetos File/Blob no IndexedDB
+// ("Failed to write blobs"). Guardamos bytes em ArrayBuffer, sem perda de qualidade,
+// e reconstituímos os arquivos na leitura/sincronização.
+async function packFile(value){
+ if(!(value instanceof Blob))return value;
+ return {__fenix_binary_file:true,name:value.name||'anexo',type:value.type||'application/octet-stream',
+   bytes:await value.arrayBuffer(),lastModified:value.lastModified||Date.now()};
+}
+function unpackFile(value){
+ if(!value?.__fenix_binary_file)return value;
+ return new File([value.bytes],value.name,{type:value.type,lastModified:value.lastModified});
+}
+async function packFiles(files){
+ return Promise.all((files||[]).map(packFile));
+}
+function unpackFiles(files){
+ return (files||[]).map(unpackFile);
+}
+
 export async function storeDraft(userId,kind,value){
  const id=userId+':'+kind;
- await dbRun('readwrite',store=>store.put({id,...value,updatedAt:Date.now()}),DRAFTS);
+ const safe={...value};
+ if('receipt' in safe)safe.receipt=await packFile(safe.receipt);
+ if('odometerPhoto' in safe)safe.odometerPhoto=await packFile(safe.odometerPhoto);
+ if('files' in safe)safe.files=await packFiles(safe.files);
+ await dbRun('readwrite',store=>store.put({id,...safe,updatedAt:Date.now()}),DRAFTS);
 }
 export async function loadDraft(userId,kind){
  const request=await dbRun('readonly',store=>store.get(userId+':'+kind),DRAFTS);
- return request?.result||null;
+ const stored=request?.result;
+ if(!stored)return null;
+ return {...stored,
+  ...('receipt' in stored?{receipt:unpackFile(stored.receipt)}:{}),
+  ...('odometerPhoto' in stored?{odometerPhoto:unpackFile(stored.odometerPhoto)}:{}),
+  ...('files' in stored?{files:unpackFiles(stored.files)}:{})
+ };
 }
 export async function clearDraft(userId,kind){
  await dbRun('readwrite',store=>store.delete(userId+':'+kind),DRAFTS);
 }
-export function queueJob(job){
+export async function queueJob(job){
  if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
- const row={...job,id:job.id||crypto.randomUUID(),createdAt:Date.now(),uploaded:[],recordId:null,lastError:'',status:'pending'};
- return dbRun('readwrite',store=>store.put(row)).then(()=>row);
+ const safeFiles=await packFiles(job.files);
+ const row={...job,files:safeFiles,id:job.id||crypto.randomUUID(),createdAt:Date.now(),uploaded:[],recordId:null,lastError:'',status:'pending'};
+ await dbRun('readwrite',store=>store.put(row));
+ return {...row,files:unpackFiles(safeFiles)};
 }
 export async function listJobs(userId){
  const db=await openDb();
  return new Promise((resolve,reject)=>{
   const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).getAll();
-  req.onsuccess=()=>resolve((req.result||[]).filter(x=>x.userId===userId).sort((a,b)=>a.createdAt-b.createdAt));
+  req.onsuccess=()=>resolve((req.result||[]).filter(x=>x.userId===userId).sort((a,b)=>a.createdAt-b.createdAt).map(job=>({...job,files:unpackFiles(job.files)})));
   req.onerror=()=>reject(req.error);
   tx.oncomplete=()=>db.close();tx.onerror=()=>db.close();
  });
@@ -61,7 +92,7 @@ export async function hasUnsentLocalData(){
   tx.onabort=()=>{db.close();reject(tx.error||new Error('Verificação local abortada'))};
  });
 }
-async function saveJob(row){await dbRun('readwrite',store=>store.put(row))}
+async function saveJob(row){const safe={...row,files:await packFiles(row.files)};await dbRun('readwrite',store=>store.put(safe))}
 export async function discardJob(id){await dbRun('readwrite',store=>store.delete(id))}
 const duplicate=e=>e?.code==='23505'||/already exists|duplicate key|resource already exists|the resource already exists/i.test(e?.message||'');
 function photoPath(job,file,index,recordId){
