@@ -260,3 +260,16 @@
 /* Campo calculado: o motorista pode conferir, mas não alterar manualmente. */
 .driver-form input.driver-calculated-total[readonly]{background:var(--fx-surface-alt)!important;color:var(--fx-ink)!important;font-weight:800;cursor:default;opacity:1;caret-color:transparent}
 .driver-calculated-hint{display:block;font-size:10px;font-weight:650;color:var(--fx-muted)}
+
+
+/* Médias: seleção direta entre períodos, sem depender do filtro de histórico. */
+.driver-average-view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:15px}
+.driver-average-view-switch button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:54px;padding:9px 7px;border-radius:13px;border:1px solid var(--fx-border);background:var(--fx-surface);color:var(--fx-muted);font-size:12px;font-weight:800;cursor:pointer;box-shadow:var(--fx-shadow)}
+.driver-average-view-switch button.selected{color:var(--fx-orange);border-color:var(--fx-orange);background:rgba(255,96,0,.10)}
+.driver-average-view-switch button:focus-visible,.driver-average-period select:focus-visible{outline:2px solid var(--fx-orange);outline-offset:2px}
+.driver-average-selection{padding:12px 13px 10px;border-radius:14px;background:var(--fx-surface);border:1px solid var(--fx-border);margin-bottom:12px}
+.driver-average-selection>span{font-size:11px;font-weight:800;color:var(--fx-muted)}
+.driver-average-selection .driver-year-vehicle-picker{margin-top:8px;padding-bottom:3px}
+.driver-average-period{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--fx-border);border-radius:13px;background:var(--fx-surface);color:var(--fx-ink);margin-bottom:17px}
+.driver-average-period>span{font-size:12px;font-weight:750;color:var(--fx-muted)}
+.driver-average-period select{min-width:114px;max-width:58%;border-radius:9px;border:1px solid var(--fx-border);background:var(--fx-bg);color:var(--fx-ink);font-size:12px;font-weight:800;padding:9px 10px}
