@@ -2538,7 +2538,7 @@ function App(){
      </div>
      <button type="button" className="secondary" onClick={()=>{loadFuelings();loadAlertSettings();loadVehicles();loadAlertReads();loadPersistentAlerts();}}>Atualizar</button>
    </div>
-   {(isFuelingAdmin||isManager)&&<div className="fenix-whatsapp-alert-preference">
+   {isFuelingAdmin&&<div className="fenix-whatsapp-alert-preference">
       <div><b>WhatsApp — opção de recebimento</b>
        <p>Autorize avisos pelo telefone do seu perfil. O envio automático ainda não está ativo: será necessário conectar um provedor oficial de WhatsApp Business.</p>
       </div>
