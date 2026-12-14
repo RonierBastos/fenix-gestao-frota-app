@@ -36,3 +36,15 @@
 .driver-maint-selected-file{display:flex;align-items:center;gap:9px;justify-content:space-between;overflow-wrap:anywhere;padding:8px;border:1px solid var(--fx-border);border-radius:8px}
 .driver-maint-selected-file span{min-width:0;overflow-wrap:anywhere;font-size:11px}
 .driver-maint-selected-file button{flex-shrink:0;background:transparent;border:1px solid var(--fx-border);color:var(--fx-ink);padding:7px;border-radius:7px;font-size:11px}
+
+
+/* Busca rápida de serviços de manutenção, acessível por teclado e toque */
+.driver-maint-combobox{position:relative;display:grid;gap:6px;min-width:0}
+.driver-maint-combobox>label{font-size:12px;font-weight:700;color:var(--fx-muted)}
+.driver-maint-combobox>input{width:100%;min-width:0;border:1px solid var(--fx-border);border-radius:9px;background:var(--fx-surface);color:var(--fx-ink);padding:12px;font:inherit;font-size:14px;outline:none}
+.driver-maint-combobox>input:focus{border-color:var(--fx-orange);box-shadow:0 0 0 2px rgba(255,96,0,.12)}
+.driver-maint-combobox-options{z-index:20;position:absolute;left:0;right:0;top:100%;margin-top:3px;max-height:245px;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--fx-border);border-radius:10px;background:var(--fx-surface);box-shadow:0 12px 26px rgba(0,0,0,.28)}
+.driver-maint-combobox-options>button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:7px;padding:12px;border:0;border-bottom:1px solid var(--fx-border);border-radius:0;background:var(--fx-surface);text-align:left;color:var(--fx-ink);font-size:13px}
+.driver-maint-combobox-options>button:hover,.driver-maint-combobox-options>button.is-active{background:var(--fx-surface-alt)}
+.driver-maint-combobox-options>button[aria-selected="true"]{color:var(--fx-orange);font-weight:750}
+.driver-maint-no-results,.driver-maint-combobox-options>small{display:block;padding:12px;font-size:12px;color:var(--fx-muted)}
