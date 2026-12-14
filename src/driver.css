@@ -255,3 +255,8 @@
 
 /* As médias dentro das barras laranjas devem ser escuras em ambos os temas. */
 .driver-year-bars .driver-year-bar .driver-bar-fill .driver-bar-number{color:#22212a;text-shadow:none}
+
+
+/* Campo calculado: o motorista pode conferir, mas não alterar manualmente. */
+.driver-form input.driver-calculated-total[readonly]{background:var(--fx-surface-alt)!important;color:var(--fx-ink)!important;font-weight:800;cursor:default;opacity:1;caret-color:transparent}
+.driver-calculated-hint{display:block;font-size:10px;font-weight:650;color:var(--fx-muted)}
