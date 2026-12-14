@@ -27,7 +27,7 @@ function MaintenanceItemPicker({items,value,onChange}){
  const [activeIndex,setActiveIndex]=useState(0);
  const inputRef=useRef(null);
  const dropdownId=useRef('maint-items-'+(globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)));
- useEffect(()=>{setQuery(selected?.name||'')},[value,selected?.name]);
+ useEffect(()=>{if(value)setQuery(selected?.name||'')},[value,selected?.name]);
  const activeItems=useMemo(()=>items.filter(item=>item.active||item.id===value),[items,value]);
  const filtered=useMemo(()=>{
   const terms=normalizedSearch(query).split(/\s+/).filter(Boolean);
