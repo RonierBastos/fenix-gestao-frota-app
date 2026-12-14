@@ -48,3 +48,9 @@
 .fenix-perf-evolution{display:flex;align-items:center;gap:8px;padding:13px;border:1px solid var(--fx-border);border-radius:10px;background:var(--fx-surface);font-size:12px;color:var(--fx-ink);margin-top:15px}
 .fenix-perf-evolution strong{color:var(--fx-orange)}
 @media(max-width:720px){.fenix-perf-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.fenix-perf-body{padding:0 12px 16px}.fenix-perf-summary{padding:15px 13px}.fenix-perf-details{padding:13px}.fenix-perf-bars{gap:3px}.fenix-perf-fill b{font-size:8px}.fenix-perf-bar>span{font-size:9px}}
+
+/* Manutenção em destaque vermelho no menu administrativo. */
+.nav-item.fenix-nav-maintenance{color:#d93c46}
+.nav-item.fenix-nav-maintenance svg{color:#d93c46}
+.nav-item.fenix-nav-maintenance.selected{color:#bb2431;background:rgba(217,60,70,.11)}
+.nav-item.fenix-nav-maintenance.selected svg{color:#bb2431}
