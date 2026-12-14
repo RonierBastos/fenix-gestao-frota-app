@@ -5,7 +5,6 @@ import { LayoutDashboard, Truck, Users, Wrench, Fuel, FileText, Bell, Plus, Sear
 import './styles.css';
 import './fenix-theme.css';
 import DriverWorkspace from './DriverWorkspace.jsx';
-import DriverPerformanceAdmin from './DriverPerformanceAdmin.jsx';
 import {calculateFleetFuelAverages} from './fenix-fuel-averages.js';
 import FenixReports from './FenixReports.jsx';
 import { Capacitor } from '@capacitor/core';
@@ -953,6 +952,10 @@ function App(){
   const [deletingReason,setDeletingReason]=useState('');
   const [historyVehicleFilter,setHistoryVehicleFilter]=useState('Todos');
   const [historyFuelFilter,setHistoryFuelFilter]=useState('Todos');
+  const [historyDriverFilter,setHistoryDriverFilter]=useState('Todos');
+  const [historyDriverMetrics,setHistoryDriverMetrics]=useState(null);
+  const [historyDriverMetricsLoading,setHistoryDriverMetricsLoading]=useState(false);
+  const [historyDriverMetricsError,setHistoryDriverMetricsError]=useState('');
   const [historyPeriodPreset,setHistoryPeriodPreset]=useState('current');
   const [historyMonthFilter,setHistoryMonthFilter]=useState(()=>localMonthKey());
   const [priceAnalysisFuel,setPriceAnalysisFuel]=useState('Diesel S10');
@@ -1294,19 +1297,39 @@ function App(){
     setHistoryMonthFilter(range.month);
     setHistoryStartDate(range.start);setHistoryEndDate(range.end);
   }
+  // Carregar a mesma média individual exibida no aplicativo do motorista.
+  // A consulta é autorizada no servidor somente para administradores.
+  useEffect(()=>{
+    if(!supabase||!isFuelingAdmin||historyDriverFilter==='Todos'||historyDriverFilter==='NaoIdentificado'){
+      setHistoryDriverMetrics(null);setHistoryDriverMetricsError('');setHistoryDriverMetricsLoading(false);return;
+    }
+    let cancelled=false;
+    setHistoryDriverMetricsLoading(true);setHistoryDriverMetrics(null);setHistoryDriverMetricsError('');
+    supabase.rpc('fenix_admin_driver_consumption_metrics',{p_driver_id:historyDriverFilter})
+      .then(({data,error})=>{
+        if(cancelled)return;
+        if(error){setHistoryDriverMetricsError('Não foi possível consultar as médias individuais: '+error.message);return;}
+        setHistoryDriverMetrics(data||{monthly:[],annual:[],arla:[]});
+      }).catch(error=>{
+        if(!cancelled)setHistoryDriverMetricsError('Não foi possível consultar as médias individuais: '+(error?.message||'erro de conexão'));
+      }).finally(()=>{if(!cancelled)setHistoryDriverMetricsLoading(false)});
+    return()=>{cancelled=true};
+  },[supabase,isFuelingAdmin,historyDriverFilter]);
   // Mudar qualquer filtro sempre volta para o início do histórico.
   useEffect(()=>setHistoryPage(1),[
-    historyVehicleFilter,historyFuelFilter,historyStartDate,historyEndDate
+    historyVehicleFilter,historyFuelFilter,historyDriverFilter,historyStartDate,historyEndDate
   ]);
   const filteredFuelings=useMemo(()=>fuelings.filter(f=>{
     const d=new Date(fuelingTime(f));
     const date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     const vehicleMatch=historyVehicleFilter==='Todos'||f.vehicle_id===historyVehicleFilter;
     const fuelMatch=historyFuelFilter==='Todos'||f.fuel_type===historyFuelFilter;
+    const driverMatch=historyDriverFilter==='Todos'
+      ||(historyDriverFilter==='NaoIdentificado'?!f.driver_id:f.driver_id===historyDriverFilter);
     const startMatch=!historyStartDate||date>=historyStartDate;
     const endMatch=!historyEndDate||date<=historyEndDate;
-    return vehicleMatch&&fuelMatch&&startMatch&&endMatch;
-  }),[fuelings,historyVehicleFilter,historyFuelFilter,historyStartDate,historyEndDate]);
+    return vehicleMatch&&fuelMatch&&driverMatch&&startMatch&&endMatch;
+  }),[fuelings,historyVehicleFilter,historyFuelFilter,historyDriverFilter,historyStartDate,historyEndDate]);
   // Paginação é somente da lista visível. Indicadores, totais e alertas continuam
   // calculados sobre todos os registros aplicáveis, nunca apenas uma página.
   const historyPageSize=20;
@@ -1493,10 +1516,39 @@ function App(){
     historyStartDate.slice(0,7)===historyEndDate.slice(0,7)
   );
   // Consumo calculado com o histórico completo de cada veículo, independentemente do filtro de datas.
-  const consumptionSummary=useMemo(()=>
-    calculateFleetFuelAverages(fuelings,vehicles)
-      .filter(r=>historyVehicleFilter==='Todos'||r.vehicleId===historyVehicleFilter),
-  [fuelings,vehicles,historyVehicleFilter]);
+  const consumptionSummary=useMemo(()=>{
+    // Sem motorista selecionado, manter exatamente as médias históricas da frota.
+    if(historyDriverFilter==='Todos'||historyDriverFilter==='NaoIdentificado'){
+      return calculateFleetFuelAverages(fuelings,vehicles)
+        .filter(r=>historyVehicleFilter==='Todos'||r.vehicleId===historyVehicleFilter);
+    }
+    if(!historyDriverMetrics)return [];
+    const periodStart=historyStartDate||'0000-01-01';
+    const periodEnd=historyEndDate||'9999-12-31';
+    const rows=[...(historyDriverMetrics.monthly||[]),...(historyDriverMetrics.arla||[])];
+    const grouped=new Map();
+    for(const row of rows){
+      if(!row.month||row.month+'-31'<periodStart||row.month+'-01'>periodEnd)continue;
+      if(historyVehicleFilter!=='Todos'&&row.vehicle_id!==historyVehicleFilter)continue;
+      if(historyFuelFilter!=='Todos'&&row.fuel_type!==historyFuelFilter)continue;
+      const vehicle=vehicles.find(v=>v.id===row.vehicle_id);
+      const key=row.vehicle_id+'|'+row.fuel_type;
+      const current=grouped.get(key)||{vehicleId:row.vehicle_id,plate:vehicle?.plate||'Veículo',model:vehicle?.model||'',fuelType:row.fuel_type,kind:row.fuel_type==='Arla-32'?'arla':row.fuel_type==='GNV'?'gnv':'distanceFuel',km:0,liters:0,months:0};
+      const km=Number(row.km),liters=Number(row.liters);
+      if(Number.isFinite(km)&&Number.isFinite(liters)&&km>0&&liters>0){
+        current.km+=km;current.liters+=liters;
+      }else if(Number.isFinite(Number(row.average))&&Number(row.average)>0){
+        // As médias individuais são originadas do servidor; não criar médias fictícias.
+        current.lastAverage=Number(row.average);
+      }
+      current.months++;
+      grouped.set(key,current);
+    }
+    return [...grouped.values()].map(row=>({
+      ...row,average:row.liters>0?row.km/row.liters:row.lastAverage??null
+    })).filter(row=>row.average!==null&&Number.isFinite(row.average));
+  },[fuelings,vehicles,historyVehicleFilter,historyFuelFilter,historyDriverFilter,
+     historyDriverMetrics,historyStartDate,historyEndDate]);
 
   // Somente apresentação: reúna as médias já calculadas por veículo.
   // Nenhuma regra de cálculo, histórico ou quantidade é alterada.
@@ -2175,6 +2227,15 @@ function App(){
         </button>
       </div>
       <div className="filters fenix-fuelings-filters">
+        {isFuelingAdmin&&<label>Motorista
+          <select value={historyDriverFilter} onChange={e=>setHistoryDriverFilter(e.target.value)}>
+            <option value="Todos">Todos os motoristas</option>
+            <option value="NaoIdentificado">Não identificado</option>
+            {fuelingDriverOptions.map(person=><option key={person.id} value={person.id}>
+              {person.full_name||'Motorista'}{person.active?'':' (inativo)'}
+            </option>)}
+          </select>
+        </label>}
         <label>Veículo
           <select value={historyVehicleFilter} onChange={e=>setHistoryVehicleFilter(e.target.value)}>
             <option value="Todos">Todos os veículos</option>
@@ -2220,7 +2281,7 @@ function App(){
             onChange={e=>{setHistoryEndDate(e.target.value);setHistoryMonthFilter('Personalizado');setHistoryPeriodPreset('custom');}}/>
         </label>
         <button type="button" className="secondary" onClick={()=>{
-          setHistoryVehicleFilter('Todos');setHistoryFuelFilter('Todos');
+          setHistoryVehicleFilter('Todos');setHistoryFuelFilter('Todos');setHistoryDriverFilter('Todos');
           chooseHistoryPeriod('current');
         }}>Limpar filtros</button>
       </div>
@@ -2258,11 +2319,19 @@ function App(){
     <section className="panel fenix-fuelings-consumption" aria-label="Médias de consumo por veículo">
       <div className="panel-heading fenix-fuelings-section-heading">
         <div><p className="eyebrow">DESEMPENHO DA FROTA</p><h2>Médias de consumo</h2>
-          <p>Médias históricas estimadas por veículo, independentemente do filtro de datas.</p>
+          <p>{historyDriverFilter==='Todos'
+            ?'Médias históricas por veículo, independentemente do filtro de datas.'
+            :historyDriverFilter==='NaoIdentificado'
+              ?'Selecione um motorista identificado para consultar médias individuais.'
+              :'Médias individuais dos motoristas, por caminhão, no período selecionado (meses completos).'}</p>
         </div>
       </div>
-      {consumptionGroups.length===0?
-        <div className="empty">Ainda não há abastecimentos suficientes para apresentar médias.</div>:
+      {historyDriverMetricsLoading&&<p className="muted">Consultando médias do motorista…</p>}
+      {historyDriverMetricsError&&<p className="muted" role="alert">{historyDriverMetricsError}</p>}
+      {!historyDriverMetricsLoading&&!historyDriverMetricsError&&(consumptionGroups.length===0?
+        <div className="empty">{historyDriverFilter==='NaoIdentificado'
+          ?'Sem motorista atribuído, não há média individual disponível.'
+          :'Ainda não há médias suficientes para este filtro.'}</div>:
         <div className="fenix-fuelings-average-grid">
           {consumptionGroups.map(group=><article className="fenix-fuelings-average-card" key={group.vehicleId}>
             <header>
@@ -2282,16 +2351,14 @@ function App(){
               </div>)}
             </div>
           </article>)}
-        </div>}
+        </div>)}
       <p className="fenix-fuelings-method-note">
         <AlertTriangle size={16}/>
-        <span>As médias dos registros históricos são estimativas: o tanque cheio não era confirmado no sistema antigo.
-          Apenas no <b>SQZ0G45</b>, os intervalos acima de <b>15 km/L</b> ficam fora da média ajustada.
-          Nenhum abastecimento é removido dos custos ou do histórico.</span>
+        <span>{historyDriverFilter==='Todos'
+          ?<>Os registros antigos de combustível estão classificados como tanque cheio. Apenas no <b>SQZ0G45</b>, intervalos acima de <b>15 km/L</b> ficam fora da média ajustada. Nenhum registro é removido dos custos ou do histórico.</>
+          :<>As médias individuais vêm do mesmo cálculo do aplicativo do motorista. Os filtros de mês e ano consideram meses completos; intervalos personalizados podem incluir o mês inteiro.</>}</span>
       </p>
     </section>
-
-    <DriverPerformanceAdmin client={supabase} admin={isFuelingAdmin} vehicles={vehicles}/>
 
     <details className="panel fenix-fuelings-pricing fenix-fuelings-pricing-collapsible"
       aria-label="Análise de preços por tipo de combustível">
