@@ -85,6 +85,9 @@ const editWithinFiveDays=record=>{
 export default function DriverWorkspace({client,session,profile,onLogout,theme,onToggleTheme}){
  const {vehicles,fuelings,allowedVehicleIds,metrics,thresholds,loading,error,reload}=useRecords(client,session?.user);
  const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[chartVehicleId,setChartVehicleId]=useState(''),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
+ const [averagesView,setAveragesView]=useState('annual');
+ const [averagesYear,setAveragesYear]=useState(String(new Date().getFullYear()));
+ const [averagesMonth,setAveragesMonth]=useState(brazilMonthKey(new Date()));
  const [form,setForm]=useState(fresh),[receipt,setReceipt]=useState(null),[odometerPhoto,setOdometerPhoto]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[usedEdits,setUsedEdits]=useState(new Set());
  const [profilePhotoPath,setProfilePhotoPath]=useState(profile?.avatar_path||null),[profilePhotoUrl,setProfilePhotoUrl]=useState('');
  const [uploadingAvatar,setUploadingAvatar]=useState(false),[accountNotice,setAccountNotice]=useState('');
@@ -154,46 +157,47 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  useEffect(()=>{
    if(vehicleId!=='all'&&!historyVehicles.some(v=>v.id===vehicleId))setVehicleId('all');
  },[vehicleId,historyVehicles]);
- const selected=vehicles.find(v=>v.id===vehicleId);
  const today=new Date();
  const currentMonth=brazilMonthKey(today);
  const shown=useMemo(()=>fuelings.filter(f=>(vehicleId==='all'||f.vehicle_id===vehicleId)&&brazilMonthKey(recordTime(f))===currentMonth),[fuelings,vehicleId,currentMonth]);
  const metricByRecord=useMemo(()=>new Map((metrics.per_record||[]).map(m=>[String(m.id),m])),[metrics]);
+ const chartVehicle=historyVehicles.find(v=>v.id===chartVehicleId);
+ const selected=chartVehicle;
+ const availableYears=useMemo(()=>[...new Set([currentMonth.slice(0,4),...(metrics.annual||[]).map(row=>row.month?.slice(0,4)).filter(Boolean)])].sort((a,b)=>b.localeCompare(a)),[metrics,currentMonth]);
+ const availableMonths=useMemo(()=>[...new Set([currentMonth,...(metrics.monthly||[]).filter(row=>row.vehicle_id===chartVehicleId).map(row=>row.month).filter(Boolean)])].sort((a,b)=>b.localeCompare(a)),[metrics,currentMonth,chartVehicleId]);
  const currentFuelMetrics=useMemo(()=>{
-   const rows=(metrics.monthly||[]).filter(m=>m.vehicle_id===vehicleId&&m.month===currentMonth);
+   const rows=(metrics.monthly||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month===averagesMonth);
    if(!rows.length)return null;
-   const primary=rows.find(m=>m.fuel_type===selected?.fuel)||rows.find(m=>m.fuel_type!=='GNV')||rows[0];
+   const primary=rows.find(m=>m.fuel_type===chartVehicle?.fuel)||rows.find(m=>m.fuel_type!=='GNV')||rows[0];
    return {...primary,unit:primary.fuel_type==='GNV'?'km/m³':'km/L'};
- },[metrics,vehicleId,currentMonth,selected?.fuel]);
+ },[metrics,chartVehicleId,averagesMonth,chartVehicle?.fuel]);
  const monthlyChange=useMemo(()=>{
    const current=Number(currentFuelMetrics?.average);
    if(!currentFuelMetrics||!Number.isFinite(current)||current<=0)return null;
-   const [year,month]=currentMonth.split('-').map(Number);
+   const [year,month]=averagesMonth.split('-').map(Number);
    const previousDate=new Date(Date.UTC(year,month-2,1));
    const previousMonth=previousDate.getUTCFullYear()+'-'+String(previousDate.getUTCMonth()+1).padStart(2,'0');
-   const previous=(metrics.monthly||[]).find(m=>m.vehicle_id===vehicleId&&m.month===previousMonth&&m.fuel_type===currentFuelMetrics.fuel_type);
+   const previous=(metrics.monthly||[]).find(m=>m.vehicle_id===chartVehicleId&&m.month===previousMonth&&m.fuel_type===currentFuelMetrics.fuel_type);
    const previousAverage=Number(previous?.average);
    if(!previous||!Number.isFinite(previousAverage)||previousAverage<=0)return null;
    const percent=(current-previousAverage)/previousAverage*100;
    return {percent,previousAverage,previousMonth};
- },[metrics,vehicleId,currentMonth,currentFuelMetrics]);
- const currentArla=useMemo(()=>((metrics.arla||[]).find(m=>m.vehicle_id===vehicleId&&m.month===currentMonth)||null),[metrics,vehicleId,currentMonth]);
- const chartVehicle=historyVehicles.find(v=>v.id===chartVehicleId);
+ },[metrics,chartVehicleId,averagesMonth,currentFuelMetrics]);
+ const currentArla=useMemo(()=>((metrics.arla||[]).find(m=>m.vehicle_id===chartVehicleId&&m.month===averagesMonth)||null),[metrics,chartVehicleId,averagesMonth]);
  const annualChart=useMemo(()=>{
-   const year=currentMonth.slice(0,4);
-   const source=new Map((metrics.annual||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month.startsWith(year)).map(m=>[m.month,m]));
+   const source=new Map((metrics.annual||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month.startsWith(averagesYear)).map(m=>[m.month,m]));
    return Array.from({length:12},(_,index)=>{
-     const month=year+'-'+String(index+1).padStart(2,'0');
+     const month=averagesYear+'-'+String(index+1).padStart(2,'0');
      return {month,index,average:source.get(month)?.average??null};
    });
- },[metrics,currentMonth,chartVehicleId]);
+ },[metrics,averagesYear,chartVehicleId]);
  const chartMaximum=Math.max(1,...annualChart.map(m=>Number(m.average)||0));
  const annualAverage=useMemo(()=>{
-   const entries=(metrics.annual||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month.startsWith(currentMonth.slice(0,4)));
+   const entries=(metrics.annual||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month.startsWith(averagesYear));
    const km=entries.reduce((n,m)=>n+Number(m.km||0),0);
    const liters=entries.reduce((n,m)=>n+Number(m.liters||0),0);
    return liters>0?km/liters:null;
- },[metrics,currentMonth,chartVehicleId]);
+ },[metrics,averagesYear,chartVehicleId]);
 
  const driverAlerts=useMemo(()=>{
    if(!alertsEnabled)return [];
@@ -380,7 +384,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      <h1>{tab==='history'?'Abastecimentos':tab==='averages'?'Médias de consumo':tab==='alerts'?'Meus alertas':tab==='maintenance'?'Manutenções':'Minha conta'}</h1>
      {tab!=='account'&&<p>{tab==='maintenance'?'Registre novas manutenções dos caminhões autorizados.':'Registre e consulte os abastecimentos com facilidade.'}</p>}
     </div>
-    {(tab==='history'||tab==='averages')&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
+    {tab==='history'&&<label className="driver-vehicle-select"><Truck size={18}/><select value={vehicleId} onChange={e=>setVehicleId(e.target.value)}>
       <option value="all">Todos os meus veículos</option>{historyVehicles.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
      </select><ChevronRight size={18}/></label>}
     {message&&tab==='history'&&<div className="driver-flash" role="status">{message}<button onClick={()=>setMessage('')}><X size={16}/></button></div>}
@@ -408,18 +412,35 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
       })}</div>}
     </>}
     {tab==='averages'&&<section className="driver-metrics">
-      {vehicleId==='all'?
-       <div className="driver-year-card">
-        <div className="driver-year-heading"><div><span>EVOLUÇÃO DE CONSUMO</span><h2>Minha média anual · {currentMonth.slice(0,4)}</h2></div><BarChart3 size={25}/></div>
-        <div className="driver-year-vehicle-picker" role="group" aria-label="Escolher caminhão para o gráfico">
+      <div className="driver-average-view-switch" role="group" aria-label="Escolher período das médias">
+        <button type="button" className={averagesView==='annual'?'selected':''} aria-pressed={averagesView==='annual'} onClick={()=>setAveragesView('annual')}>
+          <BarChart3 size={19}/> Médias anuais
+        </button>
+        <button type="button" className={averagesView==='monthly'?'selected':''} aria-pressed={averagesView==='monthly'} onClick={()=>setAveragesView('monthly')}>
+          <CalendarDays size={19}/> Médias mensais
+        </button>
+      </div>
+      <div className="driver-average-selection">
+        <span>Selecionar caminhão</span>
+        <div className="driver-year-vehicle-picker" role="group" aria-label="Escolher caminhão para as médias">
          {historyVehicles.map(v=><button type="button" key={v.id} aria-pressed={chartVehicleId===v.id}
            className={chartVehicleId===v.id?'selected':''} onClick={()=>setChartVehicleId(v.id)}>{v.plate}</button>)}
         </div>
+      </div>
+      <label className="driver-average-period">
+        <span>{averagesView==='annual'?'Ano de referência':'Mês de referência'}</span>
+        {averagesView==='annual'
+          ?<select value={averagesYear} onChange={e=>setAveragesYear(e.target.value)}>{availableYears.map(y=><option key={y} value={y}>{y}</option>)}</select>
+          :<select value={averagesMonth} onChange={e=>setAveragesMonth(e.target.value)}>{availableMonths.map(m=><option key={m} value={m}>{brazilMonthLabel(m+'-01T12:00:00')}</option>)}</select>}
+      </label>
+      {averagesView==='annual'?
+       <div className="driver-year-card">
+        <div className="driver-year-heading"><div><span>EVOLUÇÃO DE CONSUMO</span><h2>Minha média anual · {averagesYear}</h2></div><BarChart3 size={25}/></div>
         <p className="driver-year-vehicle-name">{chartVehicle?chartVehicle.model+' · '+chartVehicle.fuel:'Nenhum caminhão com histórico'}</p>
         <div className="driver-year-summary"><strong>{annualAverage==null?'—':fmt(annualAverage)}</strong><span>km/L · minha média do ano neste caminhão</span></div>
         <div className="driver-year-bars" role="group" aria-label={'Médias mensais do caminhão '+(chartVehicle?.plate||'não selecionado')}>
          {annualChart.map(m=>{
-           const label=new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'}).format(new Date(Date.UTC(Number(currentMonth.slice(0,4)),m.index,1))).replace('.','');
+           const label=new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'}).format(new Date(Date.UTC(Number(averagesYear),m.index,1))).replace('.','');
            return <div className="driver-year-bar" key={m.month}
              role="img" aria-label={label+': '+(m.average==null?'sem média registrada':fmt(m.average)+' km por litro')}
              title={label+': '+(m.average==null?'Sem média':fmt(m.average)+' km/L')}>
@@ -438,7 +459,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
        <div className="driver-monthly-panel">
         <header className="driver-monthly-header">
           <span className="driver-monthly-icon"><Truck size={23}/></span>
-          <div><small>DESEMPENHO DO MÊS</small><h2>{selected?.plate||'Caminhão'}</h2><p>{selected?.model||''} · {brazilMonthLabel(today)}</p></div>
+          <div><small>DESEMPENHO DO MÊS</small><h2>{selected?.plate||'Caminhão'}</h2><p>{selected?.model||''} · {brazilMonthLabel(averagesMonth+'-01T12:00:00')}</p></div>
         </header>
         <div className="driver-average-hero">
           <span><Gauge size={18}/> MINHA MÉDIA NO MÊS</span>
