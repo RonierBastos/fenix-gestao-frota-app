@@ -87,7 +87,6 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const [newPassword,setNewPassword]=useState(''),[repeatPassword,setRepeatPassword]=useState(''),[changingPassword,setChangingPassword]=useState(false);
  const [readAlerts,setReadAlerts]=useState(new Set()),[alertsLoaded,setAlertsLoaded]=useState(false),[alertsSaving,setAlertsSaving]=useState(false),[alertError,setAlertError]=useState('');
  const [persistentCases,setPersistentCases]=useState([]),[caseFilter,setCaseFilter]=useState('ativos');
- const [whatsappOptIn,setWhatsappOptIn]=useState(false),[whatsappSaving,setWhatsappSaving]=useState(false),[whatsappError,setWhatsappError]=useState('');
  const alertsEnabled=profile?.permissions?.receive_fuel_alerts===true;
  const canEditOnce=profile?.permissions?.edit_fueling_once===true;
  const canMaintain=profile?.active===true&&profile?.permissions?.view_maintenance===true;
@@ -232,15 +231,11 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  useEffect(()=>{
    if(!client||!session?.user?.id)return;
    let cancelled=false;setAlertsLoaded(false);setAlertError('');
-   Promise.all([
-     client.from('fenix_driver_alert_reads').select('alert_key').eq('user_id',session.user.id),
-     client.from('fenix_notification_preferences').select('whatsapp_opt_in').eq('user_id',session.user.id).maybeSingle()
-   ]).then(([reads,prefs])=>{
+   client.from('fenix_driver_alert_reads').select('alert_key').eq('user_id',session.user.id)
+   .then(({data,error})=>{
      if(cancelled)return;
-     if(reads.error)setAlertError('Falha ao consultar alertas: '+reads.error.message);
-     else{setReadAlerts(new Set((reads.data||[]).map(x=>x.alert_key)));setAlertsLoaded(true)}
-     if(prefs.error)setWhatsappError(prefs.error.message);
-     else setWhatsappOptIn(prefs.data?.whatsapp_opt_in===true);
+     if(error)setAlertError('Falha ao consultar alertas: '+error.message);
+     else{setReadAlerts(new Set((data||[]).map(x=>x.alert_key)));setAlertsLoaded(true)}
    });
    return()=>{cancelled=true};
  },[client,session?.user?.id]);
@@ -254,15 +249,6 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
    if(err)setAlertError('Não foi possível atualizar a leitura: '+err.message);
    else setReadAlerts(prev=>{const next=new Set(prev);shouldRead?next.add(key):next.delete(key);return next});
    setAlertsSaving(false);
- }
- async function saveWhatsappOptIn(value){
-   if(whatsappSaving)return;
-   setWhatsappSaving(true);setWhatsappError('');
-   const {error:err}=await client.from('fenix_notification_preferences')
-     .upsert({user_id:session.user.id,whatsapp_opt_in:value,updated_at:new Date().toISOString()},{onConflict:'user_id'});
-   if(err)setWhatsappError('Não foi possível salvar a preferência: '+err.message);
-   else setWhatsappOptIn(value);
-   setWhatsappSaving(false);
  }
  const formattedDate=(f,withTime=false)=>{const d=new Date(recordTime(f));return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('pt-BR',withTime?{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'short',year:'numeric'})};
  useEffect(()=>{
@@ -364,7 +350,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
   <div className="driver-app">
    <OfflineQueueStatus client={client} userId={session?.user?.id} onSent={reload}/>
    <header className="driver-header">
-    <div className="driver-header-mark"><img src={import.meta.env.BASE_URL+'fenix-emblema.svg'} alt="Emblema Fênix"/></div>
+    <div className="driver-header-mark" aria-label="Emblema Fênix"><img src={import.meta.env.BASE_URL+(theme==='dark'?'fenix-header-dark.svg':'fenix-header-light.svg')} alt="Emblema Fênix"/></div>
     <div className="driver-header-user"><span>Olá, {name} 👋</span><strong>Fênix Auto Socorro</strong></div>
     <button className="driver-header-theme" type="button" onClick={onToggleTheme} title={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}
       aria-label={theme==='dark'?'Ativar modo claro':'Ativar modo escuro'}>{theme==='dark'?<Sun size={20}/>:<Moon size={20}/>}</button>
@@ -493,11 +479,6 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
       {accountNotice&&<div className="driver-flash" role="status">{accountNotice}</div>}
       <div className="driver-account-field">E-mail<strong>{session?.user?.email||'—'}</strong></div>
       <div className="driver-account-field">Telefone<strong>{profile?.phone||'Não informado'}</strong></div>
-      <div className="driver-whatsapp-setting">
-        <div><strong>WhatsApp para alertas (futura integração)</strong><p>Autorize o uso do telefone cadastrado para avisos de consumo. A entrega automática pelo WhatsApp ainda não está ativa e dependerá de integração oficial.</p></div>
-        <label><input type="checkbox" role="switch" checked={whatsappOptIn} disabled={whatsappSaving} onChange={e=>saveWhatsappOptIn(e.target.checked)}/> Desejo receber quando disponível</label>
-        {whatsappError&&<small role="alert">{whatsappError}</small>}
-      </div>
       <form className="driver-password-form" onSubmit={changePassword}>
        <h3>Alterar minha senha</h3><p>Escolha sua própria senha. Mínimo de 6 caracteres.</p>
        <label>Nova senha<input type="password" autoComplete="new-password" minLength={6} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
@@ -514,7 +495,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
        onChange={e=>{const v=allowedVehicles.find(v=>v.id===e.target.value);setForm(f=>({...f,vehicle_id:e.target.value,fuel_type:fuelOptions.includes(v?.fuel)?v.fuel:f.fuel_type}))}}>
        <option value="">Selecione o caminhão</option>
        {(editRecord?vehicles:allowedVehicles).map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}
-      </select><small>Somente os caminhões autorizados pelo administrador aparecem para novos abastecimentos.</small></label>
+      </select></label>
      <label>Data e hora *<input type="datetime-local" required value={form.fueling_at} onChange={e=>change('fueling_at',e.target.value)}/></label>
      <label>Posto de combustível<input value={form.station} placeholder="Nome do posto" onChange={e=>change('station',e.target.value)}/></label>
      <label>Combustível *<select value={form.fuel_type} onChange={e=>change('fuel_type',e.target.value)}>{fuelOptions.map(t=><option key={t}>{t}</option>)}</select></label>
