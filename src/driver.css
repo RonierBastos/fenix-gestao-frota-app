@@ -275,3 +275,8 @@
 .driver-average-period select{min-width:114px;max-width:58%;border-radius:9px;border:1px solid var(--fx-border);background:var(--fx-bg);color:var(--fx-ink);font-size:12px;font-weight:800;padding:9px 10px}
 
 .driver-average-no-vehicles{display:block;padding:8px 2px;font-size:12px;line-height:1.5;color:var(--fx-muted)}
+
+/* Nos abastecimentos, comprovante e hodômetro permanecem lado a lado, inclusive em celulares estreitos. */
+.driver-photo-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.driver-photo-row>.fenix-photo-choice{min-width:0;max-width:100%}
+@media(max-width:365px){.driver-photo-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
