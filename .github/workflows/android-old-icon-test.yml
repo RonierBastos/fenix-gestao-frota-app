@@ -9,6 +9,8 @@ on:
       - 'src/main.jsx'
       - 'src/DriverWorkspace.jsx'
       - 'src/driver.css'
+      - 'src/DriverMaintenance.jsx'
+      - 'src/driver-maintenance.css'
       - 'public/fenix-header-light.svg'
       - 'public/fenix-header-dark.svg'
   workflow_dispatch:
@@ -35,6 +37,8 @@ jobs:
           cp scripts/generate_android_branding.py /tmp/fenix-branding.py
           cp src/DriverWorkspace.jsx /tmp/fenix-driver-workspace.jsx
           cp src/driver.css /tmp/fenix-driver.css
+          cp src/DriverMaintenance.jsx /tmp/fenix-driver-maintenance.jsx
+          cp src/driver-maintenance.css /tmp/fenix-driver-maintenance.css
           cp src/main.jsx /tmp/fenix-main-updated.jsx
           cp public/fenix-header-light.svg /tmp/fenix-header-light.svg
           cp public/fenix-header-dark.svg /tmp/fenix-header-dark.svg
@@ -42,10 +46,12 @@ jobs:
           cp /tmp/fenix-branding.py scripts/generate_android_branding.py
           cp /tmp/fenix-driver-workspace.jsx src/DriverWorkspace.jsx
           cp /tmp/fenix-driver.css src/driver.css
+          cp /tmp/fenix-driver-maintenance.jsx src/DriverMaintenance.jsx
+          cp /tmp/fenix-driver-maintenance.css src/driver-maintenance.css
           cp /tmp/fenix-header-light.svg public/fenix-header-light.svg
           cp /tmp/fenix-header-dark.svg public/fenix-header-dark.svg
           python scripts/transplant_team_panel.py
-          echo "Aplicativo antigo restaurado; apenas o desenho do ícone foi aumentado."
+          echo "Base Android estável sem OTA, com melhorias visuais, correção e busca em manutenção."
           if grep -q '@capgo/capacitor-updater' package.json; then
             echo "ERRO: pacote OTA não pode entrar nesta versão de teste." >&2
             exit 1
