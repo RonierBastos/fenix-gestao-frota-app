@@ -12,7 +12,19 @@ import { startNativeUpdates } from './native-updates.js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-const supabase = supabaseUrl && supabaseKey && !supabaseUrl.includes('SEU-PROJETO') ? createClient(supabaseUrl, supabaseKey) : null;
+// Manter a sessão no aparelho entre fechamentos e reaberturas do aplicativo.
+// Guardamos os tokens gerenciados pelo Supabase, nunca a senha do motorista.
+const supabase = supabaseUrl && supabaseKey && !supabaseUrl.includes('SEU-PROJETO')
+  ? createClient(supabaseUrl, supabaseKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: !Capacitor.isNativePlatform(),
+        storage: window.localStorage,
+        storageKey: 'fenix-gestao-frota-auth'
+      }
+    })
+  : null;
 const demoVehicles = [
   {id:'demo-1',plate:'ABC1D23',model:'Iveco Daily',kind:'Guincho plataforma',fuel:'Diesel S500',odometer:85420,status:'Em operação',notes:'',created_at:new Date().toISOString()},
   {id:'demo-2',plate:'DEF4G56',model:'Mercedes-Benz Sprinter',kind:'Guincho leve',fuel:'Diesel S500',odometer:62150,status:'Em operação',notes:'',created_at:new Date().toISOString()},
@@ -1030,7 +1042,26 @@ function App(){
    });
    return()=>{cancelled=true};
  },[session?.user?.id,driverCanEditOnce]);
- useEffect(()=>{if(!supabase){setAuthReady(true);return} supabase.auth.getSession().then(async({data})=>{setSession(data.session);if(data.session) await loadProfile(data.session.user.id);setAuthReady(true)});const {data:{subscription}}=supabase.auth.onAuthStateChange(async(event,s)=>{if(event==='PASSWORD_RECOVERY')setRecoveringPassword(true);setSession(s);if(s){await loadProfile(s.user.id)}else setProfile(null)});return()=>subscription.unsubscribe()},[]);
+ useEffect(()=>{
+   if(!supabase){setAuthReady(true);return;}
+   let mounted=true;
+   // A sessão salva é restaurada automaticamente ao abrir o app, sem pedir a senha.
+   supabase.auth.getSession().then(async({data,error})=>{
+     if(!mounted)return;
+     if(error)console.warn('Falha ao restaurar sessão:',error.message);
+     setSession(data?.session||null);
+     if(data?.session)await loadProfile(data.session.user.id);
+   }).catch(error=>console.warn('Falha ao consultar sessão salva:',error.message))
+     .finally(()=>{if(mounted)setAuthReady(true);});
+   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,s)=>{
+     if(!mounted)return;
+     if(event==='PASSWORD_RECOVERY')setRecoveringPassword(true);
+     setSession(s);
+     if(s)void loadProfile(s.user.id);
+     else setProfile(null);
+   });
+   return()=>{mounted=false;subscription.unsubscribe();};
+ },[]);
  async function loadProfile(uid){
     const cacheKey='fenix-offline-driver-profile:'+uid;
     let cached=null;
