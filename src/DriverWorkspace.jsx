@@ -485,8 +485,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
         </div>
         {currentArla&&<div className="driver-arla-card">
           <div><Droplets size={20}/><strong>Consumo de Arla-32</strong></div>
-          <section><span><b>{fmt(currentArla.km_per_liter)}</b><small>km/L de Arla</small></span>
-             <span><b>{fmt(currentArla.liters_per_100km)}</b><small>L/100 km</small></span></section>
+          <section><span><b>{fmt(currentArla.km_per_liter)}</b><small>km/L de Arla</small></span></section>
         </div>}
         {currentFuelMetrics==null&&<p className="driver-monthly-empty">Ainda não há intervalos de consumo suficientes para este caminhão neste mês.</p>}
        </div>}
