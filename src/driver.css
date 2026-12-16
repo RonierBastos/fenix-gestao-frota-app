@@ -146,6 +146,7 @@
 .driver-arla-card section b{font-size:23px;color:var(--fx-ink)}
 .driver-arla-card section small{font-size:11px;color:var(--fx-muted)}
 .driver-monthly-empty{margin:0;font-size:12px;line-height:1.5;color:var(--fx-muted);padding:14px;border:1px dashed var(--fx-border);border-radius:12px}
+.driver-year-panels{display:grid;gap:14px}
 .driver-year-card{background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:19px;padding:22px 16px 19px;box-shadow:var(--fx-shadow)}
 .driver-year-heading{display:flex;align-items:flex-start;justify-content:space-between;color:var(--fx-orange);gap:8px}
 .driver-year-heading span{font-size:10px;letter-spacing:1.25px;font-weight:800;color:var(--fx-orange)}
