@@ -135,7 +135,7 @@ function FuelTankGauge({record}){
 function FuelingAverageBadge({record,metric}){
   if(!metric)return <span className="fenix-fuelings-avg-badge is-neutral"
     title={record.fuel_type==='Arla-32'
-      ?'Arla-32 não possui média em km/L por abastecimento.'
+      ?'Ainda não há abastecimento anterior de ARLA-32 com quilometragem válida.'
       :'Sem intervalo confiável de quilometragem e volume para este lançamento.'}>
       <strong>—</strong>
     </span>;
@@ -143,12 +143,12 @@ function FuelingAverageBadge({record,metric}){
   // Os limites configurados são em km/L; não aplicá-los a GNV (km/m³).
   const assessment=metric.excluded
     ?{level:'neutral',label:'Média desconsiderada manualmente pelo administrador'}
-    :unit==='km/m³'
-      ?{level:'neutral',label:'Sem limite GNV'}
+    :record.fuel_type==='Arla-32'||unit==='km/m³'
+      ?{level:'neutral',label:'Média informativa sem limites de consumo'}
       :classifyFuelingAverage(metric.average,metric.min,metric.max);
   const tooltip=assessment.label+': '+formatKmL(metric.average).replace('km/L',unit)+
-    (unit==='km/m³'
-      ?'. Os limites atuais são em km/L e não se aplicam ao GNV.'
+    (record.fuel_type==='Arla-32'||unit==='km/m³'
+      ?'. Os limites configurados de diesel não se aplicam a este produto.'
       :'. Faixa configurada para este veículo: '+metric.min.toFixed(2)+' a '+metric.max.toFixed(2)+' '+unit)+
     (metric.estimated?'. Estimativa: sem dois tanques cheios confirmados.':'')+
     (metric.excluded?'. Desconsiderada por decisão administrativa: KM, litros e valores continuam contabilizados.':'')+
@@ -1577,30 +1577,8 @@ function App(){
           cycle.fuelType==='GNV'?'gnv':'distanceFuel',
           cycle.distance,cycle.liters,cycle.estimated);
       }
-      // ARLA usa L/100 km e a distância dos ciclos de Diesel S10.
-      // Mantém a mesma base de odômetro, sem alterar qualquer registro.
-      if(historyFuelFilter==='Todos'||historyFuelFilter==='Arla-32'){
-        for(const vehicle of vehicles){
-          if(vehicle.fuel!=='Diesel S10')continue;
-          if(historyVehicleFilter!=='Todos'&&vehicle.id!==historyVehicleFilter)continue;
-          const diesel=fuelings.filter(f=>f.vehicle_id===vehicle.id&&f.fuel_type==='Diesel S10'
-            &&f.odometer!=null&&Number.isFinite(Number(f.odometer)))
-            .sort((a,b)=>new Date(fuelingTime(a))-new Date(fuelingTime(b)));
-          const full=diesel.filter(f=>f.tank_fill_status
-            ?f.tank_fill_status==='full':Boolean(f.full_tank));
-          const anchors=full.length>=2?full:diesel;
-          const arla=fuelings.filter(f=>f.vehicle_id===vehicle.id&&f.fuel_type==='Arla-32');
-          for(let i=1;i<anchors.length;i++){
-            const previous=Number(anchors[i-1].odometer),current=Number(anchors[i].odometer);
-            if(!(current>previous)||!inPeriod(fuelingTime(anchors[i])))continue;
-            const liters=arla.filter(f=>Number(f.odometer)>previous&&Number(f.odometer)<=current)
-              .reduce((sum,f)=>sum+Number(f.liters||0),0);
-            if(liters>0)add(vehicle.id,'Arla-32','arla',current-previous,liters,full.length<2);
-          }
-        }
-      }
       return [...groups.values()].filter(row=>row.km>0&&row.liters>0).map(row=>({
-        ...row,average:row.kind==='arla'?row.liters/row.km*100:row.km/row.liters
+        ...row,average:row.km/row.liters
       }));
     }
     if(historyDriverFilter==='NaoIdentificado'||!historyDriverMetrics)return [];
@@ -1628,7 +1606,7 @@ function App(){
     }
     return [...grouped.values()].map(row=>({
       ...row,average:row.liters>0
-        ?row.kind==='arla'?row.liters/row.km*100:row.km/row.liters
+        ?row.km/row.liters
         :row.lastAverage??null
     })).filter(row=>row.average!==null&&Number.isFinite(row.average));
   },[fuelings,vehicles,historyVehicleFilter,historyFuelFilter,historyDriverFilter,
@@ -2400,7 +2378,7 @@ function App(){
                 </div>
                 <div className="fenix-fuelings-average-value">
                   <strong>{Number(item.average).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong>
-                  <span>{item.kind==='arla'?'L/100 km':item.kind==='gnv'?'km/m³':'km/L'}</span>
+                  <span>{item.kind==='gnv'?'km/m³':'km/L'}</span>
                 </div>
               </div>)}
             </div>
@@ -2714,7 +2692,7 @@ function App(){
    </div>
    <div className="panel">
      <div className="panel-heading"><div><h2>Ocorrências pendentes</h2>
-       <p>Comparação entre abastecimentos consecutivos do mesmo veículo; Arla-32 não participa do cálculo de km/L.</p>
+       <p>Comparação entre abastecimentos consecutivos do mesmo veículo e combustível. Para ARLA-32, somente os abastecimentos de ARLA são utilizados.</p>
      </div></div>
      <div className="filters fenix-alert-filter">
        <label>Veículo
@@ -2915,7 +2893,7 @@ function App(){
          <div><small>Valor total</small><strong>{Number(detailFueling.total_amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</strong></div>
          <div><small>Posto</small><strong>{detailFueling.station||'Não informado'}</strong></div>
          <div><small>Estado do tanque</small><strong>{tankStatusLabel(detailFueling)}</strong></div>
-         <div><small>Uso da média</small><strong>{detailFueling.fuel_type==='Arla-32'?'Não aplicável (ARLA)':
+         <div><small>Uso da média</small><strong>{detailFueling.fuel_type==='Arla-32'?'Considerada no cálculo de ARLA':
            detailFueling.exclude_from_adjusted_average?'Desconsiderada por decisão administrativa':'Considerada no cálculo'}</strong></div>
          <div><small>Registro efetuado</small><strong>{new Date(detailFueling.created_at).toLocaleString('pt-BR')}</strong></div>
        </div>
