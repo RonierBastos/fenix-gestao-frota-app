@@ -1969,7 +1969,7 @@ function App(){
  const dashboardMonthlyConsumption=useMemo(()=>{
    const byMonth=new Map();
    for(const cycle of fleetFuelIntervals){
-     if(cycle.excluded||cycle.fuelType==='GNV')continue;
+     if(cycle.excluded||cycle.fuelType==='GNV'||cycle.fuelType==='Arla-32')continue;
      const month=monthKey(new Date(cycle.date));
      const aggregate=byMonth.get(month)||{distance:0,liters:0};
      aggregate.distance+=cycle.distance;
