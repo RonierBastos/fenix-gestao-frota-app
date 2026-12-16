@@ -1,5 +1,5 @@
 // Cálculo compartilhado entre Abastecimentos e Relatórios, preservando a regra original da frota.
-// Cada tipo de combustível é apurado separadamente e ARLA usa L/100 km.
+// Cada tipo de combustível é apurado separadamente. ARLA usa apenas registros de ARLA em km/L.
 const fuelingTime=record=>record.fueling_at||record.created_at;
 function tankStatus(record){
  if(['full','partial','unknown','assumed_full','assumed_partial'].includes(record?.tank_fill_status))return record.tank_fill_status;
@@ -48,6 +48,34 @@ export function calculateFleetFuelIntervals(fuelings,vehicles){
    });
   }
  }
+ // ARLA: cada abastecimento usa o hodômetro do ARLA anterior do mesmo veículo
+ // e divide a distância somente pelos litros lançados no ARLA atual.
+ // Tanque cheio e abastecimentos de diesel não interferem nessa média.
+ const arlaByVehicle=new Map();
+ for(const record of fuelings){
+  if(record.deleted_at||record.fuel_type!=='Arla-32')continue;
+  const km=Number(record.odometer),liters=Number(record.liters);
+  if(record.odometer==null||record.liters==null||!Number.isFinite(km)||!Number.isFinite(liters)||liters<=0)continue;
+  const key=String(record.vehicle_id);
+  if(!arlaByVehicle.has(key))arlaByVehicle.set(key,[]);
+  arlaByVehicle.get(key).push(record);
+ }
+ for(const records of arlaByVehicle.values()){
+  const sorted=records.slice().sort((a,b)=>new Date(fuelingTime(a))-new Date(fuelingTime(b))
+   ||String(a.id).localeCompare(String(b.id)));
+  for(let i=1;i<sorted.length;i++){
+   const record=sorted[i],prior=sorted[i-1];
+   const distance=Number(record.odometer)-Number(prior.odometer);
+   const liters=Number(record.liters);
+   if(!(distance>0))continue;
+   intervals.push({
+    id:String(record.id),vehicleId:record.vehicle_id,fuelType:'Arla-32',
+    date:fuelingTime(record),distance,liters,average:distance/liters,
+    unit:'km/L',estimated:true,
+    excluded:record.exclude_from_adjusted_average===true
+   });
+  }
+ }
  return intervals;
 }
 
@@ -80,20 +108,15 @@ export function calculateFleetFuelAverages(fuelings,vehicles){
           excludedIntervals,adjustedAverage
         });
       }
-      if(vehicle?.fuel==='Diesel S10'){
-        const diesel=records.filter(f=>f.fuel_type==='Diesel S10'&&Number.isFinite(Number(f.odometer)));
-        const verified=diesel.filter(f=>tankStatus(f)==='full');
-        const anchors=verified.length>=2?verified:diesel;
-        let totalKm=0,totalArlaLiters=0,intervals=0;
-        for(let i=1;i<anchors.length;i++){
-          const previous=Number(anchors[i-1].odometer), current=Number(anchors[i].odometer);
-          const distance=current-previous;
-          if(distance<=0)continue;
-          const arlaLiters=records.filter(f=>f.fuel_type==='Arla-32'&&Number(f.odometer)>previous&&Number(f.odometer)<=current).reduce((sum,f)=>sum+Number(f.liters||0),0);
-          totalKm+=distance;totalArlaLiters+=arlaLiters;intervals++;
-        }
-        results.push({vehicleId,plate:vehicle?.plate||'Veículo',model:vehicle?.model||'',fuelType:'Arla-32',kind:'arla',estimated:verified.length<2,average:totalKm>0&&totalArlaLiters>0?totalArlaLiters/totalKm*100:null,intervals});
-      }
+      const arlaCycles=allIntervals.filter(x=>x.vehicleId===vehicleId&&x.fuelType==='Arla-32');
+      const validArla=arlaCycles.filter(x=>!x.excluded);
+      const arlaKm=validArla.reduce((sum,x)=>sum+x.distance,0);
+      const arlaLiters=validArla.reduce((sum,x)=>sum+x.liters,0);
+      if(arlaCycles.length&&arlaLiters>0)results.push({
+        vehicleId,plate:vehicle?.plate||'Veículo',model:vehicle?.model||'',
+        fuelType:'Arla-32',kind:'arla',estimated:true,average:arlaKm/arlaLiters,
+        intervals:validArla.length,excludedIntervals:arlaCycles.length-validArla.length
+      });
     }
     return results.filter(r=>r.average!==null&&Number.isFinite(r.average)&&r.intervals>0);
 }
