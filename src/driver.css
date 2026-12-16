@@ -141,7 +141,7 @@
 .driver-monthly-panel .driver-average-pair article{min-height:118px}
 .driver-arla-card{background:var(--fx-surface);border:1px solid var(--fx-border);border-radius:16px;padding:18px}
 .driver-arla-card>div{display:flex;align-items:center;gap:9px;color:var(--fx-orange);font-size:13px;margin-bottom:14px}
-.driver-arla-card section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.driver-arla-card section{display:grid;grid-template-columns:1fr;gap:10px}
 .driver-arla-card section>span{display:flex;flex-direction:column;gap:4px;border-radius:11px;padding:12px;background:var(--fx-surface-alt)}
 .driver-arla-card section b{font-size:23px;color:var(--fx-ink)}
 .driver-arla-card section small{font-size:11px;color:var(--fx-muted)}
