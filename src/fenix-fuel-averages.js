@@ -71,7 +71,7 @@ export function calculateFleetFuelIntervals(fuelings,vehicles){
    intervals.push({
     id:String(record.id),vehicleId:record.vehicle_id,fuelType:'Arla-32',
     date:fuelingTime(record),distance,liters,average:distance/liters,
-    unit:'km/L',estimated:true,
+    unit:'km/L',estimated:false,
     excluded:record.exclude_from_adjusted_average===true
    });
   }
@@ -114,7 +114,7 @@ export function calculateFleetFuelAverages(fuelings,vehicles){
       const arlaLiters=validArla.reduce((sum,x)=>sum+x.liters,0);
       if(arlaCycles.length&&arlaLiters>0)results.push({
         vehicleId,plate:vehicle?.plate||'Veículo',model:vehicle?.model||'',
-        fuelType:'Arla-32',kind:'arla',estimated:true,average:arlaKm/arlaLiters,
+        fuelType:'Arla-32',kind:'arla',estimated:false,average:arlaKm/arlaLiters,
         intervals:validArla.length,excludedIntervals:arlaCycles.length-validArla.length
       });
     }
