@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'src/main.jsx'
+      - 'src/DriverWorkspace.jsx'
+      - 'src/driver.css'
       - 'src/fenix-fuel-averages.js'
       - 'src/native-updates.js'
       - 'package.json'
