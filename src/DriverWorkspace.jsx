@@ -170,7 +170,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
  const metricByRecord=useMemo(()=>new Map((metrics.per_record||[]).map(m=>[String(m.id),m])),[metrics]);
  const chartVehicle=historyVehicles.find(v=>v.id===chartVehicleId);
  const selected=chartVehicle;
- const availableYears=useMemo(()=>[...new Set([currentMonth.slice(0,4),...(metrics.annual||[]).map(row=>row.month?.slice(0,4)).filter(Boolean)])].sort((a,b)=>b.localeCompare(a)),[metrics,currentMonth]);
+ const availableYears=useMemo(()=>[...new Set([currentMonth.slice(0,4),...(metrics.annual||[]).map(row=>row.month?.slice(0,4)).filter(Boolean),...(metrics.arla||[]).map(row=>row.month?.slice(0,4)).filter(Boolean)])].sort((a,b)=>b.localeCompare(a)),[metrics,currentMonth]);
  const currentFuelMetrics=useMemo(()=>{
    const rows=(metrics.monthly||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month===currentMonth);
    if(!rows.length)return null;
@@ -197,6 +197,20 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
      return {month,index,average:source.get(month)?.average??null};
    });
  },[metrics,averagesYear,chartVehicleId]);
+ const annualArlaChart=useMemo(()=>{
+   const months=new Map((metrics.arla||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month?.startsWith(averagesYear)).map(m=>[m.month,m]));
+   return Array.from({length:12},(_,index)=>{
+     const month=averagesYear+'-'+String(index+1).padStart(2,'0');
+     return {month,index,average:months.get(month)?.km_per_liter??null};
+   });
+ },[metrics.arla,averagesYear,chartVehicleId]);
+ const arlaChartMaximum=Math.max(1,...annualArlaChart.map(m=>Number(m.average)||0));
+ const annualArlaAverage=useMemo(()=>{
+   const rows=(metrics.arla||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month?.startsWith(averagesYear));
+   const km=rows.reduce((sum,m)=>sum+Number(m.km||0),0);
+   const liters=rows.reduce((sum,m)=>sum+Number(m.liters||0),0);
+   return km>0&&liters>0?km/liters:null;
+ },[metrics.arla,averagesYear,chartVehicleId]);
  const chartMaximum=Math.max(1,...annualChart.map(m=>Number(m.average)||0));
  const annualAverage=useMemo(()=>{
    const entries=(metrics.annual||[]).filter(m=>m.vehicle_id===chartVehicleId&&m.month.startsWith(averagesYear));
@@ -439,6 +453,7 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
         <select value={averagesYear} onChange={e=>setAveragesYear(e.target.value)}>{availableYears.map(y=><option key={y} value={y}>{y}</option>)}</select>
       </label>}
       {averageVehicles.length===0?null:averagesView==='annual'?
+       <div className="driver-year-panels">
        <div className="driver-year-card">
         <div className="driver-year-heading"><div><span>EVOLUÇÃO DE CONSUMO</span><h2>Minha média anual · {averagesYear}</h2></div><BarChart3 size={25}/></div>
         <p className="driver-year-vehicle-name">{chartVehicle?chartVehicle.model+' · '+chartVehicle.fuel:'Nenhum caminhão com histórico'}</p>
@@ -460,6 +475,29 @@ export default function DriverWorkspace({client,session,profile,onLogout,theme,o
          })}
         </div>
         <p className="driver-year-footnote">Cada barra mostra sua média do mês no caminhão selecionado. O cálculo usa o histórico completo do veículo, mas considera somente os intervalos atribuídos a você.</p>
+       </div>
+       <div className="driver-year-card driver-year-arla">
+        <div className="driver-year-heading"><div><span>EVOLUÇÃO DE ARLA-32</span><h2>Minha média anual de ARLA · {averagesYear}</h2></div><Droplets size={25}/></div>
+        <p className="driver-year-vehicle-name">{chartVehicle?.model||'Caminhão selecionado'} · ARLA-32</p>
+        <div className="driver-year-summary"><strong>{annualArlaAverage==null?'—':fmt(annualArlaAverage)}</strong><span>km/L de ARLA · minha média do ano neste caminhão</span></div>
+        <div className="driver-year-bars" role="group" aria-label={'Médias mensais de ARLA do caminhão '+(chartVehicle?.plate||'não selecionado')}>
+          {annualArlaChart.map(m=>{
+            const label=new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'}).format(new Date(Date.UTC(Number(averagesYear),m.index,1))).replace('.','');
+            return <div className="driver-year-bar" key={m.month} role="img"
+              aria-label={label+': '+(m.average==null?'sem média de ARLA':fmt(m.average)+' km por litro de ARLA')}
+              title={label+': '+(m.average==null?'Sem média de ARLA':fmt(m.average)+' km/L de ARLA')}>
+              <div className="driver-bar-track">
+               {m.average==null?<div className="driver-bar-empty"/>:
+                <div className="driver-bar-fill" style={{height:Math.max(22,Number(m.average)/arlaChartMaximum*100)+'%'}}>
+                 <span className="driver-bar-number">{fmt(m.average)}</span>
+                </div>}
+              </div>
+              <span className="driver-bar-month">{label}</span>
+            </div>;
+          })}
+        </div>
+        <p className="driver-year-footnote">Média baseada somente nos abastecimentos de ARLA-32 do caminhão. O total anual divide a soma das distâncias válidas pela soma dos litros correspondentes aos seus abastecimentos.</p>
+       </div>
        </div>:
        <div className="driver-monthly-panel">
         <header className="driver-monthly-header">
