@@ -32,3 +32,16 @@ body.locked{display:grid;min-height:100dvh;place-items:center;background:#142238
 .matchItem{padding:15px 0;border-top:1px solid var(--line);margin-top:14px;overflow-wrap:anywhere}
 .matchItem .field{margin-top:12px}.matchItem select{min-width:0;max-width:100%;font-size:14px}
 .matchOld div{border-left:3px solid var(--accent);padding:10px;background:var(--surface);margin-top:8px;font-size:14px;line-height:1.6}
+
+.endTools,.endPicks,.endTools label,.endMonths{display:flex;align-items:center;gap:8px}
+.endTools{justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px}
+.endTools label,.endTitle{font-size:14px;color:var(--muted);font-weight:600}
+.endTitle{margin:15px 0 8px}.endMonths{overflow:auto;padding:3px 2px 7px}
+.endPicks button,.endMonths button{background:var(--soft);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px}
+.endMonths button{display:grid;gap:5px;text-align:left;flex:1 0 132px;white-space:nowrap}
+.endMonths span{font-size:13px;color:var(--muted)}
+.endPicks button[aria-pressed=true],.endMonths button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 -3px var(--accent);background:var(--surface);font-weight:700}
+.endMonths strong{color:var(--green)}.endHint{margin:3px 0 16px}
+.sortHead{color:inherit;background:none;padding:5px 0;font-weight:650}
+.sortHead:hover{color:var(--accent)}
+@media(max-width:600px){.endTools label,.endPicks{width:100%}.endTools select{flex:1;min-width:0}.endPicks button{flex:1;padding:9px 6px}.endMonths button{flex-basis:120px}.projection td:first-child,.projection th:first-child{min-width:145px;max-width:155px}.projection .cellname,.projection .cellsub{max-width:132px;white-space:normal;overflow-wrap:anywhere}}
