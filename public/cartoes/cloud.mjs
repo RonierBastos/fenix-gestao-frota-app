@@ -54,14 +54,13 @@ export async function start(){
  }
  session=restore();
  if(session){
-  form.inert=true;
-  error.textContent='Verificando acesso…';
   try{return unlock(await query())}
   catch(err){
    error.textContent=err instanceof TypeError?'Confira a conexão e atualize a página para tentar novamente.':err.message;
    session=null;
-  }finally{form.inert=false}
+  }
  }
+ form.hidden=false;
  return new Promise(resolve=>{
   form.onsubmit=async e=>{
    e.preventDefault();const btn=form.querySelector('button');btn.disabled=true;error.textContent='Entrando…';

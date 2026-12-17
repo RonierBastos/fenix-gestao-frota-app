@@ -9,7 +9,7 @@ const monthLabel=(m,short=false)=>new Intl.DateTimeFormat('pt-BR',{month:short?'
 const shortMonth=m=>monthLabel(m,true).replace('/20','/');
 const dateFmt=d=>d?d.split('-').reverse().join('/'):'—';
 const categories=['Sem categoria','Combustível','Manutenção','Alimentação','Pedágio','Seguro','Administrativo','Outros'];
-import {start,persist,refreshData,logout} from './cloud.mjs?v=aba1';
+import {start,persist,refreshData,logout} from './cloud.mjs?v=acesso2';
 let db=await start(),lastGood=structuredClone(db),busy=false;
 let page='dashboard',month=currentMonth,cardFilter='all',search='',kindFilter='all',range=6,endingOnly='all',order='near',catFilter='all';
 async function sync(write){
