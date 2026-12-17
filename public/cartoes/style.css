@@ -26,3 +26,9 @@ body.locked{display:grid;min-height:100dvh;place-items:center;background:#142238
 #sidebar .company-logo{width:clamp(106px,16vh,154px)}
 #sidebar .product{text-align:center;padding:20px 0 14px}
 @media(max-height:760px){#sidebar{padding-top:14px}#sidebar .company-logo{width:94px}#sidebar .product{padding:12px 0}#sidebar nav button{padding-block:9px}#signin{padding:24px;gap:14px}}
+
+#matchReview:not(:empty){margin:20px 0;padding:16px;background:var(--soft);border:1px solid var(--line);border-radius:10px}
+#matchReview h3{margin:0 0 6px}#matchReview summary{cursor:pointer;color:var(--blue);font-weight:650;margin-top:16px}
+.matchItem{padding:15px 0;border-top:1px solid var(--line);margin-top:14px;overflow-wrap:anywhere}
+.matchItem .field{margin-top:12px}.matchItem select{min-width:0;max-width:100%;font-size:14px}
+.matchOld div{border-left:3px solid var(--accent);padding:10px;background:var(--surface);margin-top:8px;font-size:14px;line-height:1.6}
