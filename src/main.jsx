@@ -530,8 +530,8 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    setError('Informe valores válidos para as peças.');return;
   }
   if(!Number.isSafeInteger(odometer)||odometer<0){setError('Informe quilometragem válida.');return}
-  if(form.items.some(x=>!x.item_id||!Number.isSafeInteger(Number(x.next_due_km))||Number(x.next_due_km)<=odometer)){
-   setError('Selecione cada item e indique sua próxima troca em km, maior que o km do serviço.');return;
+  if(form.items.some(x=>!x.item_id||(x.next_due_km!==''&&(!Number.isSafeInteger(Number(x.next_due_km))||Number(x.next_due_km)<=odometer)))){
+   setError('Selecione cada item. Quando informar a próxima troca em km, ela deverá superar a quilometragem do serviço.');return;
   }
   const chosen=new Set();
   for(const line of form.items){
@@ -548,7 +548,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    }
   }
   setSaving(true);setError('');
-  const itemsPayload=form.items.map(x=>({item_id:x.item_id,side:x.side,next_due_km:Number(x.next_due_km),
+  const itemsPayload=form.items.map(x=>({item_id:x.item_id,side:x.side,next_due_km:x.next_due_km===''?null:Number(x.next_due_km),
     next_due_date:x.next_due_date||null,skip_date:!!(x.dateManual&&!x.next_due_date),
     cost:x.cost===''?null:Number(x.cost),purchase_location:x.purchase_location?.trim()||null,notes:x.notes||null}));
   const {data:recordId,error:err}=editingRecordId
@@ -583,7 +583,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
    setEditingRecordId(record.id);setCatalogOpen(false);setNewFiles([]);setError('');
    const items=(record.fenix_maintenance_record_items||[]).map(ri=>({
     key:ri.id,item_id:ri.item_id,side:ri.side||'none',
-    next_due_km:String(ri.next_due_km),next_due_date:ri.next_due_date||'',
+    next_due_km:ri.next_due_km==null?'':String(ri.next_due_km),next_due_date:ri.next_due_date||'',
     cost:ri.cost==null?'':String(ri.cost),purchase_location:ri.purchase_location||'',notes:ri.notes||'',kmManual:!getRule(ri.item_id,record.vehicle_id)?.interval_km,dateManual:true
    }));
    setForm({vehicle_id:record.vehicle_id,performed_on:record.performed_on,odometer:String(record.odometer),
@@ -713,7 +713,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
          <option value="none">Selecione o lado</option><option value="left">Esquerdo</option>
          <option value="right">Direito</option><option value="both">Ambos (esquerdo e direito)</option>
         </select></label>}
-       <label>Próxima troca (km) *<input type="number" step="1" min="1" required value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/>
+       <label>Próxima troca (km) · opcional<input type="number" step="1" min="1" value={line.next_due_km} onChange={e=>updateLine(line.key,'next_due_km',e.target.value)}/>
         {editingRecordId&&getRule(line.item_id,form.vehicle_id)?.interval_km&&<button type="button" className="secondary fenix-maint-recalc" onClick={()=>recalculateMaintenanceLine(line.key)}>Recalcular pelo intervalo de {Number(getRule(line.item_id,form.vehicle_id).interval_km).toLocaleString('pt-BR')} km</button>}
        </label>
        <label>Próxima troca (data) · opcional<input type="date" value={line.next_due_date}
@@ -779,7 +779,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
     {loading?<p className="muted">Carregando…</p>:shown.length===0?<p className="muted">Nenhuma manutenção programada. Cadastre um item e registre o serviço realizado.</p>:
     <div className="table-wrap"><table><thead><tr><th>CAMINHÃO</th><th>ITEM</th><th>KM DA MANUTENÇÃO</th><th>KM ATUAL</th><th>PRÓXIMA TROCA</th><th>DATA OPCIONAL</th><th>SITUAÇÃO</th></tr></thead><tbody>{duePageRows.map(x=><tr key={x.record_id+'-'+x.item_id+'-'+x.side}>
       <td><b>{x.plate}</b><small>{x.model}</small></td><td>{x.item_name}{x.side!=='none'&&<small>Lado {sideLabel[x.side]||x.side}</small>}</td><td>{Number(x.service_km).toLocaleString('pt-BR')}</td><td>{Number(x.current_km).toLocaleString('pt-BR')}</td>
-      <td>{Number(x.next_due_km).toLocaleString('pt-BR')} km <small>{Number(x.remaining_km).toLocaleString('pt-BR')} km restantes</small></td>
+      <td>{x.next_due_km==null?'Não programada por km':Number(x.next_due_km).toLocaleString('pt-BR')+' km'} {x.remaining_km!=null&&<small>{Number(x.remaining_km).toLocaleString('pt-BR')} km restantes</small>}</td>
       <td>{x.next_due_date?new Date(x.next_due_date+'T12:00:00').toLocaleDateString('pt-BR'):'—'}<small>{x.next_due_date?'Contado da manutenção registrada':''}</small></td>
       <td><span className={'fenix-maint-status '+x.status}>{statusLabel[x.status]}</span></td>
      </tr>)}</tbody></table></div>}
@@ -834,7 +834,7 @@ function MaintenanceWorkspace({client,vehicles,admin,manager,notify}){
       <div className="fenix-maint-history-lines">
        {items.map(ri=><div key={ri.id} className="fenix-maint-history-item">
         <strong>{named(ri.item_id)}{ri.side&&ri.side!=='none'?' · '+(sideLabel[ri.side]||ri.side):''}</strong>
-        <div className="fenix-maint-item-detail"><span>Próxima: <b>{Number(ri.next_due_km).toLocaleString('pt-BR')} km</b></span>
+        <div className="fenix-maint-item-detail"><span>Próxima: <b>{ri.next_due_km==null?'Sem prazo por km':Number(ri.next_due_km).toLocaleString('pt-BR')+' km'}</b></span>
 
         </div>
         {detailsOpen&&(ri.purchase_location||ri.cost!=null)&&<div className="fenix-maint-item-extra">
@@ -2810,7 +2810,7 @@ function App(){
             <span className={'fenix-alert-read-pill '+(readAlertKeys.has(maintenanceAlertKey(item))?'is-read':'is-unread')}>
               {readAlertKeys.has(maintenanceAlertKey(item))?'Lido':'Não lido'}
             </span>
-            {item.kind==='schedule'?<small>Próxima troca: {Number(item.nextDueKm).toLocaleString('pt-BR')} km
+            {item.kind==='schedule'?<small>Próxima troca: {item.nextDueKm==null?'sem prazo por km':Number(item.nextDueKm).toLocaleString('pt-BR')+' km'}
               {item.nextDueDate&&' ou '+new Date(item.nextDueDate+'T12:00:00').toLocaleDateString('pt-BR')}
               {' · Atual: '+Number(item.currentKm).toLocaleString('pt-BR')+' km'}
             </small>:<small>Status registrado manualmente no cadastro do caminhão.</small>}
