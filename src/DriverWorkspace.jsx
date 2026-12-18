@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {Fuel,Plus,History,BarChart3,Wrench,UserRound,LogOut,ChevronLeft,ChevronRight,CalendarDays,MapPin,Gauge,Camera,Check,AlertCircle,Truck,RefreshCw,Pencil, X, Droplets,Moon,Sun,Bell,ShieldAlert} from 'lucide-react';
 import './driver.css';
+import {useDriverKeyboardScroll} from './driver-keyboard-scroll.js';
 import DriverMaintenance from './DriverMaintenance.jsx';
 import DriverPhotoPicker from './DriverPhotoPicker.jsx';
 import OfflineQueueStatus from './OfflineQueueStatus.jsx';
@@ -83,6 +84,7 @@ const editWithinFiveDays=record=>{
  return Number.isFinite(created)&&created<=Date.now()&&Date.now()-created<5*24*60*60*1000;
 };
 export default function DriverWorkspace({client,session,profile,onLogout,theme,onToggleTheme}){
+ useDriverKeyboardScroll();
  const {vehicles,fuelings,allowedVehicleIds,metrics,thresholds,loading,error,reload}=useRecords(client,session?.user);
  const [tab,setTab]=useState(initialTab),[vehicleId,setVehicleId]=useState('all'),[chartVehicleId,setChartVehicleId]=useState(''),[formOpen,setFormOpen]=useState(false),[editRecord,setEditRecord]=useState(null);
  const [averagesView,setAveragesView]=useState('monthly');
