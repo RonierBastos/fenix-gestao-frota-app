@@ -60,6 +60,23 @@ jobs:
           VITE_SUPABASE_ANON_KEY: sb_publishable_EpJjWatupAJKvXUc5KrSCA_pFOE-Ysc
         run: npm run build
 
+      # O aplicativo antigo foi assinado com outra chave de teste, perdida com
+      # o runner descartável do GitHub Actions. O Android não instala por cima.
+      # Esta variante tem ID próprio e convive com a versão anterior,
+      # preservando os rascunhos locais do app antigo.
+      - name: Preparar instalação paralela sem remover aplicativo antigo
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path=Path('capacitor.config.json')
+          conf=json.loads(path.read_text())
+          conf['appId']='br.com.fenixautosocorro.gestaofrota.novo'
+          conf['appName']='Fênix Gestão Nova'
+          path.write_text(json.dumps(conf,ensure_ascii=False,indent=2)+'\\n')
+          print('Instalação paralela: '+conf['appId'])
+          PY
+
       - name: Criar projeto Android
         run: |
           npx cap add android
@@ -143,23 +160,23 @@ jobs:
       - name: Preparar arquivo para download
         run: |
           if [[ "$(cat android-signing-mode.txt)" == "signed" ]]; then
-            cp android/app/build/outputs/apk/release/app-release.apk fenix-gestao-frota-android.apk
+            cp android/app/build/outputs/apk/release/app-release.apk fenix-gestao-frota-instalacao-paralela.apk
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-android.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-instalacao-paralela.apk
           fi
-          ls -lh fenix-gestao-frota-android.apk
+          ls -lh fenix-gestao-frota-instalacao-paralela.apk
 
       - name: Conferir assinatura do APK gerado
         run: |
           SDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          "$SDK_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fenix-gestao-frota-android.apk
+          "$SDK_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fenix-gestao-frota-instalacao-paralela.apk
           echo "Arquivo verificado. Para atualizar por cima, o certificado deve coincidir com o aplicativo instalado."
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: fenix-gestao-frota-android
-          path: fenix-gestao-frota-android.apk
+          name: fenix-gestao-frota-instalacao-paralela
+          path: fenix-gestao-frota-instalacao-paralela.apk
           if-no-files-found: error
           retention-days: 30
 
