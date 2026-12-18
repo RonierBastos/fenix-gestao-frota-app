@@ -51,6 +51,31 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
 
+      # Restaurar a configuração nativa sem OTA, como na versão Android estável.
+      # Isso muda apenas os arquivos temporários do runner, sem remover
+      # funcionalidades dos formulários ou alterar o aplicativo web.
+      - name: Preparar APK com base estável sem OTA
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          package=Path('package.json')
+          data=json.loads(package.read_text())
+          for group in ('dependencies','devDependencies'):
+              data.get(group,{}).pop('@capgo/capacitor-updater',None)
+          package.write_text(json.dumps(data,ensure_ascii=False,indent=2))
+          Path('src/native-updates.js').write_text(
+              'export function startNativeUpdates() {}\\n'
+          )
+          config=Path('capacitor.config.json')
+          obj=json.loads(config.read_text())
+          obj['appId']='br.com.fenixautosocorro.gestaofrota'
+          obj['appName']='Fênix Gestão de Frota'
+          obj.pop('plugins',None)
+          config.write_text(json.dumps(obj,ensure_ascii=False,indent=2))
+          print('APK sem OTA, ID original: '+obj['appId'])
+          PY
+
       - name: Instalar dependências do aplicativo web
         run: npm install --no-audit --no-fund
 
@@ -59,23 +84,6 @@ jobs:
           VITE_SUPABASE_URL: https://lagqcyzboczcxwhezrhp.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_EpJjWatupAJKvXUc5KrSCA_pFOE-Ysc
         run: npm run build
-
-      # O aplicativo antigo foi assinado com outra chave de teste, perdida com
-      # o runner descartável do GitHub Actions. O Android não instala por cima.
-      # Esta variante tem ID próprio e convive com a versão anterior,
-      # preservando os rascunhos locais do app antigo.
-      - name: Preparar instalação paralela sem remover aplicativo antigo
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          path=Path('capacitor.config.json')
-          conf=json.loads(path.read_text())
-          conf['appId']='br.com.fenixautosocorro.gestaofrota.novo'
-          conf['appName']='Fênix Gestão Nova'
-          path.write_text(json.dumps(conf,ensure_ascii=False,indent=2))
-          print('Instalação paralela: '+conf['appId'])
-          PY
 
       - name: Criar projeto Android
         run: |
@@ -160,23 +168,23 @@ jobs:
       - name: Preparar arquivo para download
         run: |
           if [[ "$(cat android-signing-mode.txt)" == "signed" ]]; then
-            cp android/app/build/outputs/apk/release/app-release.apk fenix-gestao-frota-instalacao-paralela.apk
+            cp android/app/build/outputs/apk/release/app-release.apk fenix-gestao-frota-estavel.apk
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-instalacao-paralela.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-estavel.apk
           fi
-          ls -lh fenix-gestao-frota-instalacao-paralela.apk
+          ls -lh fenix-gestao-frota-estavel.apk
 
       - name: Conferir assinatura do APK gerado
         run: |
           SDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          "$SDK_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fenix-gestao-frota-instalacao-paralela.apk
+          "$SDK_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fenix-gestao-frota-estavel.apk
           echo "Arquivo verificado. Para atualizar por cima, o certificado deve coincidir com o aplicativo instalado."
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: fenix-gestao-frota-instalacao-paralela
-          path: fenix-gestao-frota-instalacao-paralela.apk
+          name: fenix-gestao-frota-estavel
+          path: fenix-gestao-frota-estavel.apk
           if-no-files-found: error
           retention-days: 30
 
