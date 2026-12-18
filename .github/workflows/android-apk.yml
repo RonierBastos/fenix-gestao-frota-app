@@ -65,7 +65,7 @@ jobs:
               data.get(group,{}).pop('@capgo/capacitor-updater',None)
           package.write_text(json.dumps(data,ensure_ascii=False,indent=2))
           Path('src/native-updates.js').write_text(
-              'export function startNativeUpdates() {}\\n'
+              'export function startNativeUpdates() {}'
           )
           config=Path('capacitor.config.json')
           obj=json.loads(config.read_text())
