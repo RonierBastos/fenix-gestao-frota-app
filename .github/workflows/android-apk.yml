@@ -90,6 +90,27 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Garantir que o Android ajuste a tela quando o teclado abrir
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          manifest=Path('android/app/src/main/AndroidManifest.xml')
+          content=manifest.read_text()
+          # O WebView precisa de adjustResize para não cobrir os inputs.
+          match=re.search(r'<activity\\b[^>]*>',content,re.S)
+          assert match, 'Activity nao encontrada no manifest'
+          old=match.group(0)
+          if 'android:windowSoftInputMode=' in old:
+              new=re.sub(r'android:windowSoftInputMode="[^"]*"', 'android:windowSoftInputMode="adjustResize"', old)
+          else:
+              new=old.replace('<activity','<activity android:windowSoftInputMode="adjustResize"',1)
+          content=content.replace(old,new,1)
+          manifest.write_text(content)
+          assert 'android:windowSoftInputMode="adjustResize"' in content
+          print('AndroidManifest: adjustResize definido')
+          PY
+
       - name: Aplicar logo oficial no ícone do aplicativo
         run: |
           python -m pip install --disable-pip-version-check --quiet pillow cairosvg
