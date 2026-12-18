@@ -98,7 +98,7 @@ jobs:
           manifest=Path('android/app/src/main/AndroidManifest.xml')
           content=manifest.read_text()
           # O WebView precisa de adjustResize para não cobrir os inputs.
-          match=re.search(r'<activity\\b[^>]*>',content,re.S)
+          match=re.search(r'<activity[^>]*>',content,re.S)
           assert match, 'Activity nao encontrada no manifest'
           old=match.group(0)
           if 'android:windowSoftInputMode=' in old:
