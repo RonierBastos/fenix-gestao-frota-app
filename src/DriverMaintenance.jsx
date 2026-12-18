@@ -153,11 +153,11 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
   if(!allowedVehicleIds.includes(form.vehicle_id)){setError('Selecione um caminhão autorizado.');return}
   const odometer=Number(form.odometer);
   if(!form.performed_on||form.performed_on>today()||!Number.isSafeInteger(odometer)||odometer<0){setError('Confira data e quilometragem da manutenção.');return}
-  if(!form.items.length||form.items.some(i=>!i.item_id||!Number.isSafeInteger(Number(i.next_due_km))||Number(i.next_due_km)<=odometer)){
-   setError('Informe itens e a próxima troca em km, superior ao km realizado.');return;
+  if(!form.items.length||form.items.some(i=>!i.item_id||(i.next_due_km!==''&&(!Number.isSafeInteger(Number(i.next_due_km))||Number(i.next_due_km)<=odometer)))){
+   setError('Informe os itens. Caso informe a próxima troca em km, ela deve ser maior que a quilometragem atual.');return;
   }
   if(Number(form.labor_cost||0)<0||form.items.some(i=>Number(i.cost||0)<0)){setError('Os valores não podem ser negativos.');return}
-  const payload=form.items.map(i=>({item_id:i.item_id,side:i.side,next_due_km:Number(i.next_due_km),next_due_date:i.next_due_date||null,
+  const payload=form.items.map(i=>({item_id:i.item_id,side:i.side,next_due_km:i.next_due_km===''?null:Number(i.next_due_km),next_due_date:i.next_due_date||null,
    skip_date:!i.next_due_date,cost:i.cost===''?null:Number(i.cost),purchase_location:i.purchase_location.trim()||null,notes:i.notes||null}));
   if(files.some(f=>!f.size||f.size>50*1024*1024)){
    setError('Cada anexo deve ter até 50 MB e não pode estar vazio.');return;
@@ -193,7 +193,7 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
      <MaintenanceItemPicker items={items} value={line.item_id} onChange={id=>changeLine(line.key,'item_id',id)}/>
      {item?.requires_side&&<label>Lado<select required value={line.side} onChange={e=>changeLine(line.key,'side',e.target.value)}>
       <option value="none">Selecione</option><option value="left">Esquerdo</option><option value="right">Direito</option><option value="both">Ambos</option></select></label>}
-     <div className="driver-maint-two"><label>Próxima troca (km)<input required type="number" min="1" value={line.next_due_km} onChange={e=>changeLine(line.key,'next_due_km',e.target.value)}/></label>
+     <div className="driver-maint-two"><label>Próxima troca (km) · opcional<input type="number" min="1" value={line.next_due_km} onChange={e=>changeLine(line.key,'next_due_km',e.target.value)}/></label>
      <label>Próxima data (opcional)<input type="date" value={line.next_due_date} onChange={e=>changeLine(line.key,'next_due_date',e.target.value)}/></label></div>
      <div className="driver-maint-two"><label>Valor da peça (R$)<input type="number" min="0" step="0.01" value={line.cost} onChange={e=>changeLine(line.key,'cost',e.target.value)}/></label>
      <label>Local da compra<input value={line.purchase_location} onChange={e=>changeLine(line.key,'purchase_location',e.target.value)}/></label></div>
