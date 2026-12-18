@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/main.jsx'
       - 'src/DriverWorkspace.jsx'
+      - 'src/DriverMaintenance.jsx'
       - 'src/driver.css'
       - 'src/fenix-fuel-averages.js'
       - 'src/native-updates.js'
