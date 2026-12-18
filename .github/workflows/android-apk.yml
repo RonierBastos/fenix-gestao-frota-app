@@ -73,7 +73,7 @@ jobs:
           conf=json.loads(path.read_text())
           conf['appId']='br.com.fenixautosocorro.gestaofrota.novo'
           conf['appName']='Fênix Gestão Nova'
-          path.write_text(json.dumps(conf,ensure_ascii=False,indent=2)+'\\n')
+          path.write_text(json.dumps(conf,ensure_ascii=False,indent=2))
           print('Instalação paralela: '+conf['appId'])
           PY
 
