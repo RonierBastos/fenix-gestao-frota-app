@@ -105,6 +105,27 @@ jobs:
             echo "::warning::Sem chave permanente nos secrets. APK de teste terá assinatura temporária e pode exigir reinstalação."
           fi
 
+      # O Gradle cria uma chave DEBUG nova em cada runner do GitHub.
+      # Guardar a mesma chave no cache evita mudar a assinatura a cada APK.
+      # Para distribuição definitiva, configurar os secrets FENIX_ANDROID_*.
+      - name: Recuperar assinatura de teste estável
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: fenix-android-debug-keystore-v1
+
+      - name: Preparar assinatura de teste quando necessário
+        run: |
+          mkdir -p "$HOME/.android"
+          if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::warning::Nova assinatura de teste criada. O APK já instalado com assinatura anterior não aceita atualização por cima."
+          fi
+
       - name: Gerar instalador APK
         env:
           ANDROID_STORE_PASSWORD: ${{ secrets.FENIX_ANDROID_STORE_PASSWORD }}
@@ -127,6 +148,12 @@ jobs:
             cp android/app/build/outputs/apk/debug/app-debug.apk fenix-gestao-frota-android.apk
           fi
           ls -lh fenix-gestao-frota-android.apk
+
+      - name: Conferir assinatura do APK gerado
+        run: |
+          SDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          "$SDK_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fenix-gestao-frota-android.apk
+          echo "Arquivo verificado. Para atualizar por cima, o certificado deve coincidir com o aplicativo instalado."
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
