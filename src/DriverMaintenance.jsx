@@ -77,13 +77,19 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
  const [items,setItems]=useState([]),[rules,setRules]=useState([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [form,setForm]=useState(fresh),[files,setFiles]=useState([]),[draftReady,setDraftReady]=useState(false);
+ const [dateManuallySet,setDateManuallySet]=useState(false);
  const documentsRef=useRef(null);
  useEffect(()=>{
   if(!userId)return;
   let active=true;setDraftReady(false);
   loadDraft(userId,'maintenance').then(draft=>{
    if(!active)return;
-   if(draft?.form){setForm(draft.form);setFiles(draft.files||[])}
+   if(draft?.form){
+    const chosen=Boolean(draft.dateManuallySet);
+    setDateManuallySet(chosen);
+    setForm({...draft.form,performed_on:chosen?draft.form.performed_on:today()});
+    setFiles(draft.files||[]);
+   }
    setDraftReady(true);
   }).catch(()=>{if(active)setDraftReady(true)});
   return()=>{active=false};
@@ -94,10 +100,10 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
    &&form.items.length===1&&!form.items[0].item_id&&!files.length;
   if(pristine)return;
   const timer=setTimeout(()=>{
-   storeDraft(userId,'maintenance',{form,files}).catch(err=>setError('Não foi possível salvar o rascunho local: '+err.message));
+   storeDraft(userId,'maintenance',{form,files,dateManuallySet}).catch(err=>setError('Não foi possível salvar o rascunho local: '+err.message));
   },700);
   return()=>clearTimeout(timer);
- },[userId,draftReady,form,files]);
+ },[userId,draftReady,form,files,dateManuallySet]);
  const getRule=(itemId,vehicleId)=>{
   const item=items.find(i=>i.id===itemId);
   const rule=rules.find(x=>x.item_id===itemId&&x.vehicle_id===vehicleId);
@@ -136,23 +142,36 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
    next_due_km:rule.km&&Number.isFinite(Number(odometer))&&odometer!==''?String(Number(odometer)+Number(rule.km)):line.next_due_km,
    next_due_date:rule.months?nextDate(performed_on,rule.months):line.next_due_date};
  };
- const changeMain=(key,val)=>setForm(f=>{
+ const changeMain=(key,val)=>{
+  if(key==='performed_on')setDateManuallySet(true);
+  setForm(f=>{
   const next={...f,[key]:val};
   if(['vehicle_id','odometer','performed_on'].includes(key))next.items=f.items.map(item=>suggest(item,next.vehicle_id,next.odometer,next.performed_on));
   return next;
  });
+ };
  const changeLine=(key,field,value)=>setForm(f=>({...f,items:f.items.map(line=>{
   if(line.key!==key)return line;
   const next={...line,[field]:value};
   if(field==='item_id'){next.side='none';return suggest(next,f.vehicle_id,f.odometer,f.performed_on)}
   return next;
  })}));
- const reset=()=>{setForm(fresh());setFiles([])};
+ const reset=()=>{setForm(fresh());setFiles([]);setDateManuallySet(false)};
+ useEffect(()=>{
+  const refreshDate=()=>{
+   if(document.visibilityState==='hidden'||dateManuallySet)return;
+   setForm(prev=>prev.performed_on===today()?prev:{...prev,performed_on:today()});
+  };
+  document.addEventListener('visibilitychange',refreshDate);
+  window.addEventListener('focus',refreshDate);
+  return ()=>{document.removeEventListener('visibilitychange',refreshDate);window.removeEventListener('focus',refreshDate)};
+ },[dateManuallySet]);
  const save=async e=>{
   e.preventDefault();if(busy)return;
+  const dateToSave=dateManuallySet?form.performed_on:today();
   if(!allowedVehicleIds.includes(form.vehicle_id)){setError('Selecione um caminhão autorizado.');return}
   const odometer=Number(form.odometer);
-  if(!form.performed_on||form.performed_on>today()||!Number.isSafeInteger(odometer)||odometer<0){setError('Confira data e quilometragem da manutenção.');return}
+  if(!dateToSave||dateToSave>today()||!Number.isSafeInteger(odometer)||odometer<0){setError('Confira data e quilometragem da manutenção.');return}
   if(!form.items.length||form.items.some(i=>!i.item_id||(i.next_due_km!==''&&(!Number.isSafeInteger(Number(i.next_due_km))||Number(i.next_due_km)<=odometer)))){
    setError('Informe os itens. Caso informe a próxima troca em km, ela deve ser maior que a quilometragem atual.');return;
   }
@@ -165,7 +184,7 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
   if(!userId){setError('Sessão inválida. Entre novamente para registrar.');return}
   setBusy(true);setError('');setNotice('');
   try{
-   const args={p_performed_on:form.performed_on,p_odometer:odometer,p_labor_cost:Number(form.labor_cost||0),
+   const args={p_performed_on:dateToSave,p_odometer:odometer,p_labor_cost:Number(form.labor_cost||0),
     p_workshop:form.workshop||null,p_notes:form.notes||null,p_items:payload,p_vehicle_id:form.vehicle_id};
    await queueJob({userId,kind:'maintenance',payload:args,files});
    reset();
@@ -183,7 +202,7 @@ export default function DriverMaintenance({client,userId,vehicles,allowedVehicle
   {loading?<p>Carregando itens...</p>:<form className="driver-maint-form" onSubmit={save}>
    <label>Caminhão<select value={form.vehicle_id} required onChange={e=>changeMain('vehicle_id',e.target.value)}>
     <option value="">Selecione</option>{allowed.map(v=><option key={v.id} value={v.id}>{v.plate} — {v.model}</option>)}</select></label>
-   <div className="driver-maint-two"><label>Data<input type="date" required value={form.performed_on} onChange={e=>changeMain('performed_on',e.target.value)}/></label>
+   <div className="driver-maint-two"><label>Data<input type="date" required value={dateManuallySet?form.performed_on:today()} onChange={e=>changeMain('performed_on',e.target.value)}/></label>
    <label>KM da manutenção<input type="number" min="0" required value={form.odometer} onChange={e=>changeMain('odometer',e.target.value)}/></label></div>
    <label>Nome da Oficina / Responsável<input value={form.workshop} onChange={e=>changeMain('workshop',e.target.value)} placeholder="Nome da oficina ou responsável"/></label>
    {form.items.map((line,index)=>{
