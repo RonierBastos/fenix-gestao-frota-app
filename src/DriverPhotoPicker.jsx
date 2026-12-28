@@ -15,36 +15,50 @@ export default function DriverPhotoPicker({title,value,onSelect,onRemove,disable
   return()=>URL.revokeObjectURL(url);
  },[photo,value]);
  useEffect(()=>{if(!value)setEnlarged(false)},[value]);
- // Copiar a imagem imediatamente para um arquivo independente do seletor Android.
- // Alguns celulares revogam o acesso ao File original alguns instantes depois.
- const makeDurablePhoto=file=>new Promise(async(resolve,reject)=>{
-  if(!file.type?.startsWith('image/')){resolve(file);return}
-  const src=URL.createObjectURL(file);
-  let done=false;
-  const stop=(error,result)=>{
-   if(done)return;done=true;URL.revokeObjectURL(src);
-   if(error)reject(error);else resolve(result);
-  };
-  const img=new Image();
-  img.onload=()=>{
-   try{
-    const max=2560,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
-    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
-    const ctx=canvas.getContext('2d');
-    if(!ctx)throw new Error('O dispositivo não conseguiu preparar a imagem.');
-    ctx.drawImage(img,0,0,canvas.width,canvas.height);
-    canvas.toBlob(blob=>{
-     if(!blob){stop(new Error('Não foi possível processar a foto.'));return}
-     const filename=(file.name||'foto').replace(/\\.[^.]+$/,'')+'.jpg';
-     stop(null,new File([blob],filename,{type:'image/jpeg',lastModified:Date.now()}));
-    },'image/jpeg',0.92);
-   }catch(error){stop(error)}
-  };
-  img.onerror=()=>stop(new Error('A foto selecionada não pôde ser lida. Tire outra foto.'));
-  img.src=src;
- });
+ // O seletor do Android pode entregar JPEG/HEIC que o elemento Image do
+ // WebView não decodifica, mesmo quando os bytes estão corretos.
+ // Copiar os bytes primeiro: falha de prévia NÃO deve impedir o anexo.
+ const makeDurablePhoto=async file=>{
+  if(!file?.size)throw new Error('O arquivo da foto está vazio. Tire outra foto.');
+  const type=file.type||(/\\.heic$/i.test(file.name)?'image/heic':/\\.heif$/i.test(file.name)?'image/heif':'image/jpeg');
+  const original=new File([await file.arrayBuffer()],file.name||'foto.jpg',{
+   type,lastModified:Date.now()
+  });
+  if(!type.startsWith('image/')||/heic|heif/i.test(type))return original;
+  return new Promise(resolve=>{
+   let finished=false;
+   const src=URL.createObjectURL(original);
+   const img=new Image();
+   const stop=result=>{
+    if(finished)return;
+    finished=true;
+    clearTimeout(timeout);
+    URL.revokeObjectURL(src);
+    resolve(result||original);
+   };
+   // A conversão serve apenas para reduzir tamanho. Se o WebView não
+   // conseguir ler a prévia, o JPEG original continua sendo anexado.
+   const timeout=setTimeout(()=>stop(original),4500);
+   img.onload=()=>{
+    try{
+     const max=2560,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+     const canvas=document.createElement('canvas');
+     canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+     canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+     const ctx=canvas.getContext('2d');
+     if(!ctx){stop(original);return}
+     ctx.drawImage(img,0,0,canvas.width,canvas.height);
+     canvas.toBlob(blob=>{
+      if(!blob){stop(original);return}
+      const filename=(file.name||'foto').replace(/\\.[^.]+$/,'')+'.jpg';
+      stop(new File([blob],filename,{type:'image/jpeg',lastModified:Date.now()}));
+     },'image/jpeg',0.90);
+    }catch{stop(original)}
+   };
+   img.onerror=()=>stop(original);
+   img.src=src;
+  });
+ };
  const choose=async e=>{
   const selected=Array.from(e.target.files||[]);
   if(!selected.length)return;
